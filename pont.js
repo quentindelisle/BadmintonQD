@@ -16,6 +16,10 @@
       var chg = ROOT.pin !== pin; ROOT.pin = pin;
       if (prof && !(ROOT.role === 'prof' && UI.unlocked)) { ROOT.role = 'prof'; UI.unlocked = true; chg = true; }
       if (chg) { save(); render(); }
+      /* l'import de liste du nuage passe par l'appli : un fichier = un groupe nommé, aussi envoyé à Elobad */
+      if (window.parent !== window && typeof parent.importClasse === 'function' && typeof ACT !== 'undefined')
+        ACT.importRoster = function(inp){ var f = inp.files[0]; inp.value = ''; if (!f) return;
+          parent.importClasse(f).then(function(){ location.reload(); }); };
     }
     if (dir === 'elobad' && typeof DB !== 'undefined') {
       if (DB.adminPassword !== pin) { DB.adminPassword = pin; saveDB(); }

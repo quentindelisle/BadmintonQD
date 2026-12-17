@@ -11,7 +11,7 @@ Un seul site qui regroupe les 3 modules et le **carnet de progrès** de l'élèv
 
 Une seule appli : les onglets en haut (📒 Carnet · 🔍 Nuage de points · ✏️ BadSitu · 🏆 Elobad, ce dernier en mode prof) affichent les modules dans l'appli, sans en sortir, et chacun garde son état quand on passe de l'un à l'autre. Mêmes données partout : le carnet lit directement les observations du nuage, la situation de BadSitu et le classement Elobad.
 
-**Listes de classe** (prof → 👥) : un seul import (export Pronote, Excel ou CSV) sert au carnet, au nuage de points et à Elobad (une classe Elobad par classe, élèves à 100 ELO, ceux déjà présents gardent leur ELO).
+**Groupes** (prof → 👥) : un fichier importé (export Pronote, Excel ou CSV) = un groupe que l'enseignant nomme (ex. « Vendredi »), même si les élèves viennent de plusieurs classes. Il sert au carnet, au nuage de points et à Elobad (élèves à 100 ELO, ceux déjà présents gardent leur ELO). Renommer un groupe avec le nom d'un autre les réunit. L'import du nuage de points passe aussi par là.
 
 ## Le parcours de l'élève (carnet en 6 étapes)
 

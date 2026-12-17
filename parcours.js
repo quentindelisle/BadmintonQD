@@ -229,7 +229,7 @@ function render(){
   else if (v === 'pRecup') { setTop('📥 Récupérer les carnets', 'QR des tablettes élèves', homeBtn()); m.innerHTML = `<div class="card"><p class="muted">Chaque élève ouvre son carnet et touche 📤. Scanne les QR les uns après les autres.</p><div id="recup-list"></div></div><div id="scan-area"></div>`; afterRecup(); }
   else if (v === 'pRetours') { setTop('📲 Envoyer les retours', 'Corrections pour les tablettes élèves (sans la note de pertinence)', homeBtn()); m.innerHTML = viewRetours(); afterRetours(); }
   else if (v === 'pReglages') { setTop('⚙️ Réglages', '', homeBtn()); m.innerHTML = viewReglages(); }
-  else if (v === 'pClasses') { setTop('👥 Listes de classe', 'Importées une fois, valables partout (carnet, nuage de points, Elobad)', homeBtn()); m.innerHTML = viewClasses(); }
+  else if (v === 'pClasses') { setTop('👥 Groupes', 'Importés une fois, valables partout (carnet, nuage de points, Elobad)', homeBtn()); m.innerHTML = viewClasses(); }
   renderTabs();
 }
 
@@ -428,13 +428,13 @@ function ecrireClasses(by){
 }
 function viewClasses(){
   const R = NUAGE().roster || {}, elo = readLS(MOD.elobad.cle) || { classes:{} }, cls = Object.keys(R).sort((a, b) => a.localeCompare(b, 'fr'));
-  return `<div class="card"><h2>📥 Importer une liste</h2><p>Export Pronote (liste d'élèves) ou fichier Excel / CSV avec les colonnes Nom, Prénom, Sexe, Classe. Une seule fois : la liste sert au carnet, au nuage de points et à Elobad.</p>
+  return `<div class="card"><h2>📥 Importer un groupe</h2><p>Export Pronote (liste d'élèves) ou fichier Excel / CSV avec les colonnes Nom, Prénom, Sexe. Un fichier = un groupe, que tu nommes (ex. « Vendredi ») : les élèves restent ensemble même s'ils viennent de plusieurs classes. Une seule fois : le groupe sert au carnet, au nuage de points et à Elobad.</p>
       <div class="btn-row"><label class="btn primary keep-txt">📥 Choisir le fichier<input type="file" accept=".xlsx,.xls,.ods,.csv,.txt" hidden data-action="importClasse"></label></div></div>
-    <div class="card"><h2>👥 Classes</h2>${cls.length ? `<table class="tbl suivi"><thead><tr><th>Classe</th><th>Élèves</th><th>Elobad</th><th></th></tr></thead><tbody>
+    <div class="card"><h2>👥 Groupes</h2>${cls.length ? `<table class="tbl suivi"><thead><tr><th>Groupe</th><th>Élèves</th><th>Elobad</th><th></th></tr></thead><tbody>
       ${cls.map(c => { const ec = Object.values(elo.classes || {}).find(k => normName(k.name) === normName(c));
-        return `<tr><td><b>${esc(c)}</b></td><td>${(R[c] || []).length}</td><td>${ec ? `✓ ${ec.students.length}` : '–'}</td><td><button class="btn keep-txt" data-action="syncCls" data-c="${esc(c)}">↻ Envoyer à Elobad</button></td></tr>`; }).join('')}</tbody></table>`
+        return `<tr><td><b>${esc(c)}</b></td><td>${(R[c] || []).length}</td><td>${ec ? `✓ ${ec.students.length}` : '–'}</td><td><button class="btn keep-txt" data-action="syncCls" data-c="${esc(c)}">↻ Envoyer à Elobad</button>${icoBtn('✎', 'Renommer le groupe', `data-action="renCls" data-c="${esc(c)}"`)}${icoBtn('🗑', 'Supprimer le groupe', `data-action="delCls" data-c="${esc(c)}"`)}</td></tr>`; }).join('')}</tbody></table>`
       : '<p class="muted">Aucune liste pour le moment.</p>'}
-      <p class="muted">Garçon / fille, ajouter ou retirer un élève : dans le nuage de points (✎ sur la liste), puis « ↻ Envoyer à Elobad ».</p></div>`;
+      <p class="muted">✎ Renommer un groupe avec le nom d'un autre groupe les réunit (ex. 3 classes → « Vendredi »). Garçon / fille, ajouter ou retirer un élève : dans le nuage de points (✎ sur la liste), puis « ↻ Envoyer à Elobad ».</p></div>`;
 }
 /* CSV : UTF-8 ou Windows-1252 (exports Pronote / Excel), séparateur ; , ou tabulation */
 async function lireCSV(f){
@@ -451,11 +451,14 @@ async function importClasse(f){
   try {
     const rows = csv ? await lireCSV(f) : (wb => XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header:1, defval:'', raw:false }))(XLSX.read(await f.arrayBuffer()));
     const list = parseClasse(rows); if (!list.length) return toast('⚠️ Aucun élève trouvé dans ce fichier', 3500);
-    let def = '';
-    if (list.some(x => !x.c)) { def = await textBox('🏫 Classe de cette liste', f.name.replace(/\.[^.]+$/, '')); if (def == null) return; def = def.trim(); }
-    const by = {}; list.forEach(x => { const c = x.c || def; (by[c] = by[c] || []).push(x); });
+    /* un fichier = un groupe, même si les élèves viennent de plusieurs classes (ex. groupe du vendredi) :
+       la colonne Classe est ignorée et l'enseignant nomme le groupe */
+    const cls = [...new Set(list.map(x => x.c).filter(Boolean))];
+    const nom = await textBox(`👥 Nom du groupe (${list.length} élèves${cls.length > 1 ? ', ' + cls.length + ' classes réunies' : ''})`, cls.length === 1 ? cls[0] : f.name.replace(/\.[^.]+$/, ''));
+    if (!nom || !nom.trim()) return;
+    const by = { [nom.trim()]:list };
     const nb = ecrireClasses(by);
-    toast(`✓ ${Object.keys(by).length} classe${Object.keys(by).length > 1 ? 's' : ''} · ${list.length} élèves (${nb} nouveaux) · carnet, nuage et Elobad`, 4000);
+    toast(`✓ Groupe « ${nom.trim()} » · ${list.length} élèves (${nb} nouveaux) · carnet, nuage et Elobad`, 4000);
     UI.cls = Object.keys(by)[0]; render();
   } catch(e) { toast('⚠️ ' + e.message, 3500); }
 }
@@ -471,7 +474,7 @@ function viewProfHome(){
       <button class="menu-btn" data-action="go" data-view="pRecup"><span class="ico">📥</span>Récupérer par QR</button>
       <button class="menu-btn" data-action="go" data-view="pRetours" ${nb ? '' : 'disabled'}><span class="ico">📲</span>Envoyer les retours</button>
       <button class="menu-btn" data-action="exportCsv" ${nb ? '' : 'disabled'}><span class="ico">📄</span>Export tableur</button>
-      <button class="menu-btn hl" data-action="go" data-view="pClasses"><span class="ico">👥</span>Listes de classe</button>
+      <button class="menu-btn hl" data-action="go" data-view="pClasses"><span class="ico">👥</span>Groupes</button>
       <button class="menu-btn" data-action="go" data-view="pReglages"><span class="ico">⚙️</span>Réglages</button></div>
     ${aCorr ? `<div class="card warn-card">✎ ${aCorr} situation${aCorr > 1 ? 's' : ''} à regarder.</div>` : ''}
     <div class="card"><h2>📋 Carnets de la classe</h2>
@@ -671,6 +674,25 @@ async function importTravaux(files){
 const ACT = {
   go: el => { if (TAB.cur !== 'carnet') showTab('carnet'); go(el.dataset.view); },
   tab: el => showTab(el.dataset.k),
+  renCls: async el => { const c = el.dataset.c, n = ((await textBox('👥 Nouveau nom du groupe', c)) || '').trim(); if (!n || n === c) return;
+    /* renommer avec le nom d'un groupe existant = réunir les deux groupes (ex. 3 classes → « Vendredi ») */
+    const nu = readLS(MOD.nuage.cle) || {}; if (nu.roster && nu.roster[c]) { const L = (nu.roster[n] || []).concat(nu.roster[c]);
+      nu.roster[n] = L.filter((x, i) => L.findIndex(y => normName(y.n || y) === normName(x.n || x)) === i).sort((a, b) => String(a.n || a).localeCompare(String(b.n || b), 'fr')); delete nu.roster[c]; }
+    if (nu.seance && nu.seance.c === c) nu.seance.c = n;
+    Object.values(nu.obs || {}).forEach(o => { if (o.c === c) o.c = n; }); localStorage.setItem(MOD.nuage.cle, JSON.stringify(nu));
+    const elo = readLS(MOD.elobad.cle); if (elo && elo.classes) {
+      const tgt = Object.values(elo.classes).find(k => normName(k.name) === normName(n));
+      Object.values(elo.classes).filter(k => normName(k.name) === normName(c)).forEach(k => {
+        if (!tgt) { k.name = n; return; }
+        k.students.forEach(st => { if (!tgt.students.some(x => normName(x.nom + ' ' + x.prenom) === normName(st.nom + ' ' + st.prenom))) tgt.students.push(st); });
+        (elo.matches || []).forEach(m => { if (m.classId === k.id) m.classId = tgt.id; }); (elo.masteryAwards || []).forEach(m => { if (m.classId === k.id) m.classId = tgt.id; });
+        if (elo.activeClassId === k.id) elo.activeClassId = tgt.id; delete elo.classes[k.id]; });
+      localStorage.setItem(MOD.elobad.cle, JSON.stringify(elo)); }
+    Object.keys(ROOT.carnets).forEach(k => { const C = ROOT.carnets[k]; if (C.c === c) { delete ROOT.carnets[k]; C.c = n; const k2 = keyOf(n, C.n); if (!ROOT.carnets[k2] || (ROOT.carnets[k2].u || 0) < (C.u || 0)) ROOT.carnets[k2] = C; } });
+    save(); staleMod('nuage', 'elobad'); UI.cls = n; render(); toast('✓ Groupe renommé partout'); },
+  delCls: async el => { const c = el.dataset.c;
+    if (!(await confirmBox('Supprimer le groupe', `Retirer la liste « ${esc(c)} » du nuage de points ? Les observations, carnets et le classement Elobad sont gardés.`, 'Supprimer', true))) return;
+    const nu = readLS(MOD.nuage.cle) || {}; if (nu.roster) delete nu.roster[c]; localStorage.setItem(MOD.nuage.cle, JSON.stringify(nu)); staleMod('nuage'); UI.cls = null; render(); },
   syncCls: el => { const c = el.dataset.c, L = (NUAGE().roster[c] || []).map(x => { const n = typeof x === 'string' ? x : x.n, w = n.split(' ');
       return { n, nom:w[0], prenom:w.slice(1).join(' '), s:x.s || '' }; });
     ecrireClasses({ [c]:L }); toast('✓ Liste envoyée à Elobad'); render(); },
