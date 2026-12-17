@@ -1,0 +1,42 @@
+# Badminton · N'EPS
+
+Appli EPS hors ligne (PWA) pour le cycle de badminton CA4 · by Quentin Delisle.
+Un seul site qui regroupe les 3 modules et le **carnet de progrès** de l'élève :
+
+| Dossier | Module | Dépôt d'origine |
+|---|---|---|
+| `nuage/` | Nuage de points (diagnostic de l'espace de jeu) | quentindelisle/Badminton |
+| `badsitu/` | BadSitu (écrire une situation de travail) | quentindelisle/badsitu |
+| `elobad/` | Elobad (tournoi Elo du cycle) | quentindelisle/elobad |
+
+Même adresse = mêmes données sur la tablette : le carnet lit directement les observations du nuage, la situation en cours de BadSitu et le classement Elobad. Chaque module a un bouton ⌂ pour revenir au carnet.
+
+## Le parcours de l'élève (carnet en 6 étapes)
+
+1. **Observer** : le nuage de points repère un manque (repères AFL1, besoins suggérés).
+2. **Mes besoins** : un ou plusieurs dans le panel (rangé par familles BadSitu) + « Autre », dont un **prioritaire** ★.
+3. **Ma situation** : écrite dans BadSitu (nom et besoin déjà remplis), jointe au carnet, puis **rendue sur Pronote en PDF** (ou par QR en classe).
+4. **Retour du prof** : corrections (et version corrigée de la situation). La **note de pertinence** (5 niveaux, de très pertinent à peu pertinent) reste chez l'enseignant : jamais affichée ni envoyée à l'élève.
+5. **Je m'entraîne** : l'élève ouvre sa situation (corrigée) et coche chaque séance réalisée.
+6. **Mes progrès** : matchs Elobad + nouvelles observations ; tableau avant / après le choix du besoin (indicateur du besoin prioritaire en tête).
+
+## Où vivent les données (sans connexion, plusieurs tablettes)
+
+- **Matchs Elobad** : tablette de l'enseignant (mode prof).
+- **Observations du nuage** : tablettes élèves, envoyées au prof par QR (dans le nuage, comme avant).
+- **Situations faites à la maison** : l'élève touche « 📄 Rendre sur Pronote (PDF) » et dépose le PDF dans Pronote (Travail à faire). Le PDF est lisible et contient aussi le carnet de l'élève. L'enseignant télécharge les rendus et touche **📂 Importer les travaux Pronote** (plusieurs PDF d'un coup) : chaque situation retombe dans la fiche de l'élève, retrouvé par son nom.
+- **Retours** : 📲 Envoyer les retours (QR) : chaque tablette de la classe reçoit les carnets avec les corrections et le résumé des progrès, sans la note de pertinence.
+- 📄 Export tableur (besoins, situations, corrections, pertinence) et 💾 sauvegarde dans ⚙️ Réglages.
+
+Réglages (panel des besoins, niveaux de pertinence, couleurs) : `activite.js`. Code enseignant par défaut : 0000.
+
+## Mettre à jour les modules
+
+Les modules restent développés dans leurs propres dépôts. Pour récupérer leur dernière version :
+GitHub → Actions → **Mettre à jour les modules** → Run workflow (et automatiquement chaque lundi).
+À la main : `node outils/synchro-modules.js`. Le script ajoute le bouton ⌂ et branche chaque module sur le service worker commun (`sw-commun.js`, généré) : une seule visite en ligne suffit pour que tout marche hors connexion.
+
+## Mise en ligne : GitHub → La Forge (groupe N'EPS)
+
+Comme le dépôt Badminton : double-clic sur `publier.cmd` (recopie `deploiement/*.yml` dans `.github/workflows/`, enregistre et envoie).
+Réglages une seule fois : Settings → Pages → Source **GitHub Actions** ; secret `FORGE_TOKEN` ; variable `FORGE_PROJET` (ex. `n-eps/badminton`) ; projet vide créé sur La Forge.

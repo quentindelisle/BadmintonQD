@@ -1,0 +1,32 @@
+# Copie automatique GitHub → La Forge des communs numériques éducatifs (groupe N'EPS)
+# À chaque push sur main, le dépôt est envoyé sur La Forge, qui met l'appli en ligne (.gitlab-ci.yml) :
+#   https://n-eps.forge.apps.education.fr/<projet>/
+# À régler une seule fois sur GitHub (Settings → Secrets and variables → Actions) :
+#   - Secret   FORGE_TOKEN  : jeton La Forge (rôle Maintainer, droit write_repository)
+#   - Variable FORGE_PROJET : chemin du projet sur La Forge, ex. n-eps/biathlon
+#     (sans cette variable : n-eps/<nom du dépôt GitHub en minuscules>)
+name: Copie vers La Forge
+on:
+  push:
+    branches: [main, master]
+  workflow_run:
+    workflows: ["Mettre à jour les modules"]
+    types: [completed]
+  workflow_dispatch:
+jobs:
+  forge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Envoi vers La Forge
+        env:
+          FORGE_TOKEN: ${{ secrets.FORGE_TOKEN }}
+          FORGE_PROJET: ${{ vars.FORGE_PROJET }}
+          REPO: ${{ github.event.repository.name }}
+        run: |
+          if [ -z "$FORGE_TOKEN" ]; then echo "Secret FORGE_TOKEN manquant"; exit 1; fi
+          P="${FORGE_PROJET:-n-eps/$(echo "$REPO" | tr '[:upper:]' '[:lower:]')}"
+          echo "→ forge.apps.education.fr/$P"
+          git push --force "https://oauth2:${FORGE_TOKEN}@forge.apps.education.fr/${P}.git" HEAD:main

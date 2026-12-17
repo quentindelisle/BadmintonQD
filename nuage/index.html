@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Badminton NDP</title>
+<meta name="description" content="Badminton · diagnostic des espaces de jeu (leçon initiale) · N'EPS numérique">
+<meta name="theme-color" content="#000091">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bad NDP">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header id="topbar">
+  <button class="tb-home" data-action="go" data-view="home" aria-label="Accueil"><img src="icons/icon-192.png" alt=""></button>
+  <div class="tb-title">
+    <div id="tb-main"></div>
+    <div id="tb-sub"></div>
+  </div>
+  <div id="tb-right"></div>
+</header>
+<main id="main"></main>
+<div id="signature"></div>
+<div id="app-version"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="modal-root"></div>
+
+<script src="activite.js"></script>
+<script src="lib/qrcode.js"></script>
+<script src="lib/jsQR.js"></script>
+<script src="lib/zxing-reader.js"></script>
+<script src="lib/xlsx.full.min.js" defer></script>
+<script src="kit.js"></script>
+<script src="app.js"></script>
+<script src="../retour.js"></script>
+</body>
+</html>

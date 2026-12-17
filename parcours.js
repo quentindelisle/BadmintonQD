@@ -1,0 +1,578 @@
+/* =====================================================================
+   Badminton · carnet de l'élève et espace enseignant
+   Parcours en 6 étapes :
+     1. Diagnostic avec le nuage de points (manque repéré)
+     2. Besoins : un ou plusieurs dans le panel (+ « Autre »), dont un prioritaire
+     3. Situation écrite dans BadSitu pour corriger le besoin prioritaire
+     4. Enseignant : corrections + note de pertinence (5 niveaux, jamais visible par l'élève)
+     5. L'élève réalise sa situation (séances cochées)
+     6. Matchs Elobad + nouvelles observations : progrès avant / après le choix du besoin
+   Données : carnets dans le stockage de l'appli ; lecture directe (même adresse) des
+   observations du nuage, de la situation en cours de BadSitu et du classement Elobad.
+   Où sont les données (sans connexion, plusieurs tablettes) :
+     · matchs Elobad : tablette de l'enseignant (mode prof) ;
+     · observations du nuage : tablettes élèves, envoyées au prof par QR (dans le nuage) ;
+     · situations : écrites en classe ou à la maison, rendues en PDF dans Pronote (« Travail à faire ») ;
+       le PDF contient le carnet de l'élève : l'enseignant importe les PDF et chaque situation retombe dans la fiche.
+   Transferts : PDF Pronote ou QR C (carnet élève → prof), QR V (retours prof → tablettes élèves, sans la note).
+   ===================================================================== */
+'use strict';
+const ROOT_KEY = 'neps_app_' + CFG.id;
+const MOD = CFG.modules, FAM = CFG.familles, PERT = CFG.pertinence;
+let ROOT;
+function loadRoot(){
+  try { ROOT = JSON.parse(localStorage.getItem(ROOT_KEY) || 'null'); } catch(e){ ROOT = null; }
+  ROOT = Object.assign({ role:null, pin:'0000', carnets:{}, cur:null, lastBackup:null }, ROOT || {});
+}
+function save(){ try { localStorage.setItem(ROOT_KEY, JSON.stringify(ROOT)); } catch(e){ toast('⚠️ Mémoire pleine'); } }
+const readLS = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch(e){ return null; } };
+const UI = { view:'home', unlocked:false, key:null, cls:null, edit:false };
+const isProf = () => ROOT.role === 'prof' && UI.unlocked;
+
+const capName = s => String(s || '').trim().toLowerCase().replace(/(^|[\s\-'’])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase());
+const normName = s => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ');
+const keyOf = (c, n) => (c || '') + '|' + normName(n);
+const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+const fdate = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('fr-FR', { day:'2-digit', month:'2-digit' }); };
+const fdateH = iso => { const d = new Date(iso); return isNaN(d) ? '' : fdate(iso) + ' ' + d.toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' }); };
+
+/* ---------------- Carnets ---------------- */
+function carnet(c, n, create = true){
+  const k = keyOf(c, n);
+  if (!ROOT.carnets[k] && create) ROOT.carnets[k] = { c:c || '', n:capName(n), bes:[], autres:[], prio:null, ref:null, sit:null, env:null, prof:{}, real:[], u:Date.now() };
+  return ROOT.carnets[k] || null;
+}
+const curCarnet = () => ROOT.carnets[UI.key] || null;
+const besoinTxt = (C, id) => { if (!id) return ''; const b = CFG.besoins.find(x => x.id === id) || (C.autres || []).find(x => x.id === id); return b ? b.txt : ''; };
+const besoinFam = (C, id) => { const b = CFG.besoins.find(x => x.id === id); return b ? b.fam : 'autre'; };
+const besoinInd = id => { const b = CFG.besoins.find(x => x.id === id); return b && b.ind || null; };
+/* étape où en est l'élève (1 à 6) */
+function etape(C){
+  if (!C.prio || !C.ref) return obsOf(C).length ? 2 : 1;
+  if (!C.sit) return 3;
+  if (!C.prof || !C.prof.d) return 4;
+  if (!C.real.length) return 5;
+  return 6;
+}
+
+/* ---------------- Module nuage de points : lecture des observations ---------------- */
+const NUAGE = () => Object.assign({ obs:{}, roster:{}, seance:null }, readLS(MOD.nuage.cle) || {});
+function obsOf(C){
+  const k = normName(C.n);
+  return Object.values(NUAGE().obs).filter(o => o.sh && o.sh.length && normName(o.j) === k && (!C.c || !o.c || o.c === C.c))
+    .sort((a, b) => String(a.d).localeCompare(String(b.d)));
+}
+/* mêmes mesures que le nuage (terrain en coordonnées du nuage) */
+const CT = { L:1340, NET:670, SI:46, SO:564 };
+function hull(pts){
+  if (pts.length < 3) return pts;
+  const a = [...pts].sort((p, q) => p.x === q.x ? p.y - q.y : p.x - q.x), cross = (o, p, q) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+  const l = []; for (const p of a) { while (l.length >= 2 && cross(l[l.length - 2], l[l.length - 1], p) <= 0) l.pop(); l.push(p); }
+  const u = []; for (let i = a.length - 1; i >= 0; i--) { const p = a[i]; while (u.length >= 2 && cross(u[u.length - 2], u[u.length - 1], p) <= 0) u.pop(); u.push(p); }
+  u.pop(); l.pop(); return l.concat(u);
+}
+function area(poly){ if (poly.length < 3) return 0; let a = 0; for (let i = 0; i < poly.length; i++) { const j = (i + 1) % poly.length; a += poly[i].x * poly[j].y - poly[j].x * poly[i].y; } return Math.abs(a) / 2; }
+function stats(sh){
+  const ins = sh.filter(s => !s.f), n = sh.length, dx = (CT.L - CT.NET) / 3, dy = (CT.SO - CT.SI) / 3;
+  const dep = [0, 0, 0], wid = [0, 0, 0], z = new Set();
+  ins.forEach(s => { const i = Math.min(2, Math.max(0, Math.floor((s.x - CT.NET) / dx))), j = Math.min(2, Math.max(0, Math.floor((s.y - CT.SI) / dy)));
+    dep[i]++; wid[j]++; z.add(i * 3 + j); });
+  const esp = Math.min(100, Math.round(area(hull(ins)) / ((CT.L - CT.NET) * (CT.SO - CT.SI)) * 100));
+  const t = id => sh.filter(s => s.t === id).length;
+  return { n, nin:ins.length, D:t('D'), N:t('N'), A:t('A'), win:sh.filter(s => s.p && !s.f).length,
+    out:sh.filter(s => s.f === 1).length, net:sh.filter(s => s.f === 2).length, dep, wid, esp, zones:z.size, centres:pct(wid[1], ins.length) };
+}
+/* Indicateurs suivis (sens : +1 = plus c'est mieux, -1 = moins c'est mieux) */
+const IND = {
+  espace:   { nom:'Espace de jeu exploité',      s:+1, v:st => st.esp },
+  fond:     { nom:'Volants au fond',             s:+1, v:st => pct(st.dep[2], st.nin) },
+  avant:    { nom:'Volants à l\'avant',          s:+1, v:st => pct(st.dep[0], st.nin) },
+  cotes:    { nom:'Volants sur les côtés',       s:+1, v:st => pct(st.wid[0] + st.wid[2], st.nin) },
+  offensif: { nom:'Trajectoires offensives ↘',   s:+1, v:st => pct(st.A, st.n) },
+  neutre:   { nom:'Trajectoires à plat →',       s:-1, v:st => pct(st.N, st.n) },
+  defensif: { nom:'Trajectoires défensives ↗',   s:-1, v:st => pct(st.D, st.n) },
+  fautes:   { nom:'Fautes directes',             s:-1, v:st => pct(st.out + st.net, st.n) },
+  dehors:   { nom:'Fautes dehors',               s:-1, v:st => pct(st.out, st.n) },
+  filet:    { nom:'Fautes au filet',             s:-1, v:st => pct(st.net, st.n) },
+  points:   { nom:'Frappes qui donnent le point',s:+1, v:st => pct(st.win, st.n) },
+};
+/* besoins suggérés par le nuage (mêmes règles que les « pistes de travail » du nuage) */
+function suggestions(st){
+  if (!st || !st.n) return [];
+  const out = [], pd = i => pct(st.dep[i], st.nin), pw = i => pct(st.wid[i], st.nin);
+  if (st.nin && pd(2) < 20) out.push('esp1');
+  if (st.nin && pd(0) < 15) out.push('esp2');
+  if (st.nin && Math.min(pw(0), pw(2)) < 15) out.push('esp3');
+  if (st.nin && st.centres >= CFG.eje.centres) out.push('esp4');
+  if (pct(st.A, st.n) < 15) out.push('fav1');
+  if (pct(st.N, st.n) >= 50) out.push('vit1');
+  if (pct(st.D, st.n) >= 60) out.push('def1');
+  if (pct(st.net, st.n) >= 10) out.push('svc2');
+  if (pct(st.out, st.n) >= 15) out.push('def3');
+  return out;
+}
+
+/* ---------------- Module BadSitu : situation en cours, ouverture d'une situation ---------------- */
+const BS_UI = { activeMode:'placement', activePlayer:0, activeShot:'service', activeZoneType:'autorisee', pendingShotStart:null, flashLabels:[],
+  selectedAnnotation:null, lastPlacedShot:'service', isPlayingShots:false, playIndex:-1, view:'3d', camAz:-72, camEl:26, v3:true };
+const bsEmpty = () => ({ title:'', workKey:'multivolant', deviceText:'', players:[
+  { id:0, label:'Joueur vert', color:'#4caf50', zoneId:null }, { id:1, label:'Partenaire', color:'#e53935', zoneId:null }, { id:2, label:'Partenaire 2', color:'#e53935', zoneId:null }], shots:[], zoneAnnotations:[] });
+const bsState = () => readLS(MOD.badsitu.cle);
+function bsCurrent(){ const s = bsState(); return s && s.situations ? s.situations[s.currentSituationIndex || 0] || null : null; }
+const FORMES = { matchTheme:'Match à thème', routine:'Routine', multivolant:'Multivolant', posteFixe:'Poste fixe', libre:'Libre' };
+const bsVide = s => !s || !(s.title || s.goal || s.deviceText || (s.shots || []).length || (s.zoneAnnotations || []).length || s.multi || s.posteFixe || s.theme);
+/* écrit l'élève et son besoin en tête de BadSitu ; avec sit, l'ouvre comme une nouvelle situation */
+function openBadSitu(C, sit){
+  let s = bsState();
+  if (!s || !Array.isArray(s.situations) || !s.situations.length) s = { meta:{}, situations:[bsEmpty()], currentSituationIndex:0, ui:Object.assign({}, BS_UI) };
+  s.meta = Object.assign({}, s.meta, { studentName:C.n, theme:besoinTxt(C, C.prio) });
+  if (C.prio && !s.meta.themeWhy) s.meta.themeWhy = 'Besoin repéré avec le nuage de points.';
+  if (sit) {
+    const copy = JSON.parse(JSON.stringify(sit)), cur = s.situations[s.currentSituationIndex || 0];
+    if (bsVide(cur)) s.situations[s.currentSituationIndex || 0] = copy;
+    else { s.situations.push(copy); s.currentSituationIndex = s.situations.length - 1; }
+    const k = copy.workKey;
+    s.ui = Object.assign({}, BS_UI, s.ui, { activeMode: k === 'posteFixe' ? 'pfCible' : k === 'multivolant' ? 'mvCible' : k === 'routine' ? 'frappe' : 'placement', isPlayingShots:false, playIndex:-1, pendingShotStart:null, selectedAnnotation:null, flashLabels:[] });
+  }
+  try { localStorage.setItem(MOD.badsitu.cle, JSON.stringify(s)); } catch(e){ toast('⚠️ Mémoire pleine'); return; }
+  location.href = MOD.badsitu.url;
+}
+function sitCard(sit, title){
+  if (!sit) return '';
+  const nb = (sit.shots || []).length;
+  return `<div class="sit-card">${title ? `<div class="sit-lbl">${title}</div>` : ''}<b>${esc(sit.title || 'Situation sans titre')}</b>
+    <span class="tag">${esc(FORMES[sit.workKey] || sit.workKey || '')}</span>${nb ? `<span class="tag">${nb} frappes</span>` : ''}
+    ${sit.goal ? `<p><b>But :</b> ${esc(sit.goal)}</p>` : ''}${sit.deviceText ? `<p><b>Dispositif :</b> ${esc(sit.deviceText)}</p>` : ''}
+    ${sit.success ? `<p><b>Réussite :</b> ${esc(sit.success)}</p>` : ''}</div>`;
+}
+
+/* ---------------- Module Elobad : classement ---------------- */
+function eloOf(C){
+  const db = readLS(MOD.elobad.cle); if (!db || !db.classes) return null;
+  const k = normName(C.n);
+  for (const cl of Object.values(db.classes)) {
+    const s = (cl.students || []).find(x => normName(x.nom + ' ' + x.prenom) === k || normName(x.prenom + ' ' + x.nom) === k);
+    if (s) { const m = (db.matches || []).filter(x => x.playerAId === s.id || x.playerBId === s.id);
+      const after = C.ref ? m.filter(x => x.date >= Date.parse(C.ref)).length : 0;
+      return { elo:s.elo, mj:m.length, after, v:s.v || 0, cls:cl.name }; }
+  }
+  return null;
+}
+
+/* ---------------- Élèves : liste de classe (celle du nuage) + carnets ---------------- */
+function classes(){
+  const R = NUAGE().roster || {};
+  return [...new Set(Object.keys(R).concat(Object.values(ROOT.carnets).map(c => c.c)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+}
+function eleves(c){
+  const R = NUAGE().roster || {}, map = {};
+  (R[c] || []).forEach(x => { const n = typeof x === 'string' ? x : x.n; if (n) map[normName(n)] = capName(n); });
+  Object.values(ROOT.carnets).filter(C => C.c === c).forEach(C => { map[normName(C.n)] = C.n; });
+  return Object.values(map).sort((a, b) => a.localeCompare(b, 'fr'));
+}
+const seanceCls = () => { const s = NUAGE().seance; return s && s.c ? s.c : ''; };
+
+/* ---------------- Barre haute ---------------- */
+const icoBtn = (ico, label, attrs = '', cls = '') => `<button class="btn ico-btn ${cls}" ${attrs} aria-label="${label}" title="${label}">${ico}</button>`;
+const homeBtn = () => icoBtn('⌂', 'Accueil', 'data-action="go" data-view="home"');
+function roleSwitch(){
+  if (!ROOT.role) return '';
+  const p = isProf();
+  return `<button class="role-tg ${p ? 'is-prof' : 'is-el'}" data-action="swRole" aria-label="${p ? 'Passer en mode élève' : 'Passer en mode prof'}" title="${p ? 'Mode élève' : 'Mode prof'}"><span class="rt-a">${p ? '🧑‍🏫' : '🧒'}</span><span class="rt-arrow">➜</span><span class="rt-b">${p ? '🧒' : '🧑‍🏫'}</span></button>`;
+}
+function setTop(main, sub, right = ''){ $('#tb-main').textContent = main; $('#tb-sub').textContent = sub || ''; $('#tb-right').innerHTML = right + roleSwitch(); }
+function go(view, o = {}){ Object.assign(UI, o); UI.view = view;
+  /* le carnet ouvert est retenu : on y revient après être passé par BadSitu ou le nuage */
+  const cur = view === 'carnet' ? UI.key : view === 'home' ? null : ROOT.cur; if (cur !== ROOT.cur) { ROOT.cur = cur; save(); }
+  render(); window.scrollTo(0, 0); }
+
+function render(){
+  stopScan(); clearInterval(qrTimer);
+  const m = $('#main'); let v = UI.view;
+  if (!ROOT.role) { setTop(CFG.name, CFG.sub); m.innerHTML = viewRole(); return; }
+  const prof = isProf();
+  const elViews = ['home', 'carnet', 'send', 'receive'], profViews = ['home', 'carnet', 'pRecup', 'pRetours', 'pReglages'];
+  if (!(prof ? profViews : elViews).includes(v)) v = UI.view = 'home';
+  if (v === 'carnet' && !curCarnet()) v = UI.view = 'home';
+  if (v === 'home') { setTop(CFG.name, prof ? 'Espace enseignant' : CFG.sub); m.innerHTML = prof ? viewProfHome() : viewHomeEleve(); }
+  else if (v === 'carnet') { const C = curCarnet();
+    setTop((prof ? '📋 ' : '📒 ') + C.n, (C.c ? C.c + ' · ' : '') + (prof ? 'Carnet de l\'élève' : 'Mon carnet de progrès'), homeBtn()); m.innerHTML = prof ? viewProfCarnet(C) : viewCarnet(C); }
+  else if (v === 'send') { setTop('📤 Envoyer au prof', 'QR à scanner par l\'enseignant', icoBtn('↩', 'Retour au carnet', 'data-action="go" data-view="carnet"')); m.innerHTML = `<div class="card"><div id="qr-area"></div></div>`; afterSend(); }
+  else if (v === 'receive') { setTop('📷 Retour du prof', 'Scanne le QR de l\'enseignant', homeBtn()); m.innerHTML = `<div id="scan-area"></div>`; afterReceive(); }
+  else if (v === 'pRecup') { setTop('📥 Récupérer les carnets', 'QR des tablettes élèves', homeBtn()); m.innerHTML = `<div class="card"><p class="muted">Chaque élève ouvre son carnet et touche 📤. Scanne les QR les uns après les autres.</p><div id="recup-list"></div></div><div id="scan-area"></div>`; afterRecup(); }
+  else if (v === 'pRetours') { setTop('📲 Envoyer les retours', 'Corrections pour les tablettes élèves (sans la note de pertinence)', homeBtn()); m.innerHTML = viewRetours(); afterRetours(); }
+  else if (v === 'pReglages') { setTop('⚙️ Réglages', '', homeBtn()); m.innerHTML = viewReglages(); }
+}
+
+function viewRole(){
+  return `<div class="home"><img class="home-logo" src="icons/icon-512.png" alt="">
+    <div class="sec-head center-head"><div class="sec-title">${esc(CFG.name)}</div><div class="sec-sub">${esc(CFG.sub)}</div></div>
+    <div class="home-grid two"><button class="home-btn prof" data-action="setRole" data-r="prof" aria-label="Tablette enseignant"><span class="ico">🧑‍🏫</span>Enseignant</button>
+    <button class="home-btn saisie" data-action="setRole" data-r="eleve" aria-label="Tablette élève"><span class="ico">🧒</span>Élève</button></div></div>`;
+}
+/* les 6 étapes du cycle, en frise */
+const ETAPES = [
+  { ico:'🔍', nom:'Observer', mod:'nuage' }, { ico:'🧭', nom:'Mes besoins' }, { ico:'✏️', nom:'Ma situation', mod:'badsitu' },
+  { ico:'🧑‍🏫', nom:'Retour du prof' }, { ico:'🏸', nom:'Je m\'entraîne' }, { ico:'📈', nom:'Mes progrès', mod:'elobad' } ];
+function frise(cur){
+  return `<div class="frise">${ETAPES.map((e, i) => `<div class="fr-step ${i + 1 < cur ? 'done' : i + 1 === cur ? 'now' : ''}"><span class="fr-n">${i + 1 < cur ? '✓' : i + 1}</span><span class="fr-i">${e.ico}</span><span class="fr-t">${e.nom}</span></div>`).join('')}</div>`;
+}
+const modBtns = () => `<div class="mod-row">${Object.entries(MOD).map(([k, M]) => `<a class="mod-btn mod-${k}" href="${M.url}"><span class="ico">${M.ico}</span>${esc(M.nom)}</a>`).join('')}</div>`;
+
+/* ---------------- Élève : accueil (choix de son nom) ---------------- */
+function viewHomeEleve(){
+  const cls = classes(), c = UI.cls != null ? UI.cls : (seanceCls() || cls[0] || '');
+  const list = c ? eleves(c) : [], recent = Object.values(ROOT.carnets).sort((a, b) => b.u - a.u).slice(0, 6);
+  return `<div class="home home-l">${frise(0)}
+    <div class="card"><h2>📒 Qui es-tu ?</h2>
+      ${cls.length > 1 ? `<div class="chips">${cls.map(x => `<button class="chip ${x === c ? 'on' : ''}" data-action="pickCls" data-c="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
+      ${list.length ? `<div class="names">${list.map(n => { const C = carnet(c, n, false);
+        return `<button class="name-btn ${C ? 'has' : ''}" data-action="openMe" data-c="${esc(c)}" data-n="${esc(n)}">${esc(n)}${C ? `<small>étape ${etape(C)}/6</small>` : ''}</button>`; }).join('')}</div>`
+        : `<p class="muted">La liste de la classe vient du nuage de points (liste importée ou reçue avec le QR de la séance).</p>`}
+      <div class="btn-row"><button class="btn" data-action="addMe" data-c="${esc(c)}">➕ Je ne suis pas dans la liste</button></div></div>
+    ${!list.length && recent.length ? `<div class="card"><h3>Carnets de la tablette</h3><div class="names">${recent.map(C => `<button class="name-btn has" data-action="openMe" data-c="${esc(C.c)}" data-n="${esc(C.n)}">${esc(C.n)}<small>étape ${etape(C)}/6</small></button>`).join('')}</div></div>` : ''}
+    <div class="card"><h3>Les outils du cycle</h3>${modBtns()}</div></div>`;
+}
+
+/* ---------------- Élève : carnet en 6 étapes ---------------- */
+function kpiRow(st){
+  return `<div class="kpis"><div class="kpi"><b>${st.n}</b><span>🏸 frappes</span></div><div class="kpi"><b>${st.esp}%</b><span>📐 espace</span></div>
+    <div class="kpi"><b>${pct(st.A, st.n)}%</b><span>↘ offensif</span></div><div class="kpi"><b>${pct(st.out + st.net, st.n)}%</b><span>✖ fautes</span></div></div>`;
+}
+function stepCard(i, cur, body){
+  const e = ETAPES[i - 1];
+  return `<section class="step ${i < cur ? 'done' : i === cur ? 'now' : 'todo'}"><div class="step-h"><span class="stp-n">${i < cur ? '✓' : i}</span><span class="stp-i">${e.ico}</span><h2>${e.nom}</h2></div><div class="step-b">${body}</div></section>`;
+}
+function viewCarnet(C){
+  const cur = etape(C), O = obsOf(C), all = O.flatMap(o => o.sh), st = stats(all), sug = suggestions(st);
+  /* 1 · diagnostic */
+  const s1 = (O.length ? `<p>${O.length} observation${O.length > 1 ? 's' : ''} de ton jeu (dernière le ${fdate(O[O.length - 1].d)}).</p>${kpiRow(st)}
+      ${st.n < CFG.minFrappes ? `<p class="warn">⚠️ Seulement ${st.n} frappes : fais-toi observer encore pour un diagnostic fiable.</p>` : ''}
+      ${sug.length ? `<p class="muted">Le nuage repère : ${sug.map(id => esc(besoinTxt(C, id))).join(' · ')}</p>` : ''}`
+    : `<p>Fais-toi observer pendant un match : ton partenaire touche le terrain là où tes volants arrivent.</p>`)
+    + `<div class="btn-row"><a class="btn primary keep-txt" href="${MOD.nuage.url}">🔍 Ouvrir le nuage de points</a></div>`;
+  /* 2 · besoins */
+  const sel = new Set(C.bes), edit = UI.edit || !C.ref;
+  const chip = (id, txt) => `<button class="need-chip ${sel.has(id) ? 'on' : ''} ${C.prio === id ? 'prio' : ''} ${sug.includes(id) ? 'sug' : ''}" data-action="tgNeed" data-id="${id}">
+      <span>${esc(txt)}</span>${sug.includes(id) ? '<em>repéré par le nuage</em>' : ''}${sel.has(id) ? `<i data-action="setPrio" data-id="${id}" title="Prioritaire">${C.prio === id ? '★' : '☆'}</i>` : ''}</button>`;
+  const s2 = edit ? `<p>Touche un ou plusieurs besoins, puis l'étoile ☆ de celui qui est <b>prioritaire</b>.</p>
+      ${Object.entries(FAM).map(([k, F]) => `<div class="fam-blk"><h3>${F.ico} ${esc(F.nom)}</h3><div class="need-list">${CFG.besoins.filter(b => b.fam === k).map(b => chip(b.id, b.txt)).join('')}</div></div>`).join('')}
+      <div class="fam-blk"><h3>✍️ Autre</h3><div class="need-list">${(C.autres || []).map(b => chip(b.id, b.txt)).join('')}</div>
+        <div class="btn-row"><button class="btn keep-txt" data-action="addAutre">➕ Autre besoin</button></div></div>
+      <div class="btn-row"><button class="btn primary keep-txt" data-action="saveNeeds" ${C.prio ? '' : 'disabled'}>✓ Valider mes besoins</button>${C.prio ? '' : '<span class="muted">Choisis ton besoin prioritaire ★</span>'}</div>`
+    : `<div class="prio-box">★ <b>${esc(besoinTxt(C, C.prio))}</b><small>prioritaire · choisi le ${fdate(C.ref)}</small></div>
+      ${C.bes.filter(id => id !== C.prio).length ? `<p class="muted">Autres besoins : ${C.bes.filter(id => id !== C.prio).map(id => esc(besoinTxt(C, id))).join(' · ')}</p>` : ''}
+      <div class="btn-row"><button class="btn keep-txt" data-action="editNeeds">✎ Modifier mes besoins</button></div>`;
+  /* 3 · situation */
+  const bsc = bsCurrent(), same = C.sit && bsc && JSON.stringify(bsc) === JSON.stringify(C.sit.data);
+  const s3 = !C.prio ? '<p class="muted">Choisis d\'abord ton besoin prioritaire.</p>'
+    : `<p>Écris dans BadSitu une situation d'entraînement qui corrige : <b>${esc(besoinTxt(C, C.prio))}</b>.</p>
+      ${C.sit ? sitCard(C.sit.data, `📎 Jointe le ${fdate(C.sit.d)}${C.env ? ' · 📤 envoyée le ' + fdate(C.env) : ''}`) : ''}
+      <div class="btn-row"><button class="btn primary keep-txt" data-action="writeSit">✏️ ${C.sit ? 'Reprendre' : 'Écrire'} ma situation dans BadSitu</button>
+        ${!bsVide(bsc) && !same ? `<button class="btn keep-txt" data-action="joinSit">📎 Joindre « ${esc(bsc.title || 'situation en cours')} »</button>` : ''}
+        </div>
+      ${C.sit ? `<div class="rendu"><b>Rendre ma situation au prof</b>
+        <div class="btn-row"><button class="btn orange keep-txt" data-action="pdf">📄 Rendre sur Pronote (PDF)</button>
+        <button class="btn keep-txt" data-action="go" data-view="send">📤 Par QR, en classe</button></div>
+        <small>À la maison : télécharge le PDF et dépose-le dans Pronote, rubrique « Travail à faire ». Ton prof le remet dans l'appli.</small></div>` : ''}`;
+  /* 4 · retour du prof (jamais la note de pertinence) */
+  const P = C.prof || {};
+  const s4 = P.d ? `<p class="muted">Retour du ${fdate(P.d)}</p>${P.corr ? `<div class="corr">${esc(P.corr).replace(/\n/g, '<br>')}</div>` : '<p>Pas de correction : ta situation est validée.</p>'}
+      ${P.sitc ? sitCard(P.sitc, '✎ Situation corrigée par le prof') : ''}`
+    : `<p>${C.env ? 'Ta situation est envoyée : attends le retour de ton prof.' : 'Envoie ta situation au prof (étape 3).'}</p>`;
+  const s4b = `<div class="btn-row"><button class="btn keep-txt" data-action="go" data-view="receive">📷 Recevoir le retour du prof</button></div>`;
+  /* 5 · réaliser */
+  const sitDo = P.sitc || (C.sit && C.sit.data);
+  const s5 = !sitDo ? '<p class="muted">Ta situation apparaîtra ici.</p>'
+    : `<p>Réalise ta situation avec ton partenaire${P.sitc ? ' (version corrigée)' : ''}.</p>
+      <div class="btn-row"><button class="btn primary keep-txt" data-action="doSit">▶ Ouvrir ma situation dans BadSitu</button>
+        <button class="btn green keep-txt" data-action="realise">✅ Je l'ai réalisée aujourd'hui</button></div>
+      ${C.real.length ? `<p class="muted">Réalisée ${C.real.length} fois : ${C.real.map(fdate).join(', ')}</p>` : ''}`;
+  /* 6 · progrès */
+  const s6 = progres(C, O) + eloBlock(C);
+  return `<div class="carnet">${frise(cur)}
+    ${stepCard(1, cur, s1)}${stepCard(2, cur, s2)}${stepCard(3, cur, s3)}${stepCard(4, cur, s4 + s4b)}${stepCard(5, cur, s5)}${stepCard(6, cur, s6)}
+    <div class="btn-row center-row"><button class="btn keep-txt" data-action="go" data-view="home">👥 Changer d'élève</button></div></div>`;
+}
+/* avant / après le choix du besoin prioritaire */
+/* avant / après le choix du besoin prioritaire : { na, nb, fb (frappes après), focus, rows:[[clé, avant, après]] } */
+function progData(C, O){
+  if (!C.ref) return null;
+  const ref = Date.parse(C.ref), av = O.filter(o => Date.parse(o.d) < ref), ap = O.filter(o => Date.parse(o.d) >= ref);
+  if (!ap.length) return { na:av.length, nb:0, fb:0, focus:besoinInd(C.prio), rows:[] };
+  const A = stats(av.flatMap(o => o.sh)), B = stats(ap.flatMap(o => o.sh));
+  const focus = besoinInd(C.prio), keys = [...new Set([focus, 'espace', 'offensif', 'fautes', 'points'].filter(Boolean))];
+  return { na:av.length, nb:ap.length, fb:B.n, focus, rows:keys.map(k => [k, A.n ? IND[k].v(A) : null, IND[k].v(B)]) };
+}
+function progres(C, O){
+  if (!C.ref) return '<p class="muted">Les progrès se mesurent à partir du jour où tu choisis ton besoin prioritaire.</p>';
+  let P = progData(C, O), recu = false;
+  /* tablette élève sans les observations : résumé envoyé par le prof avec les retours */
+  if ((!P || !P.nb) && C.prog && C.prog.nb) { P = C.prog; recu = true; }
+  if (!P || !P.nb) return `<p>Joue des matchs (Elobad, sur la tablette du prof) et fais-toi observer avec le nuage de points : tes progrès s'afficheront ici (avant / après le ${fdate(C.ref)}).</p>`;
+  const row = ([k, a, b]) => { const I = IND[k]; if (!I) return ''; const d = a == null ? null : b - a, good = d == null || d === 0 ? '' : d * I.s > 0 ? 'up' : 'down';
+    return `<tr class="${k === P.focus ? 'focus' : ''}"><td>${k === P.focus ? '★ ' : ''}${esc(I.nom)}</td><td>${a == null ? '–' : a + ' %'}</td><td><b>${b} %</b></td>
+      <td class="dl ${good}">${d == null ? '' : (d > 0 ? '+' : '') + d}${good === 'up' ? ' ▲' : good === 'down' ? ' ▼' : ''}</td></tr>`; };
+  return `<table class="prog"><thead><tr><th></th><th>Avant<small>${P.na} obs.</small></th><th>Après<small>${P.nb} obs.</small></th><th></th></tr></thead>
+    <tbody>${P.rows.map(row).join('')}</tbody></table>${recu ? '<p class="muted">Résultats de toutes tes observations, envoyés par le prof.</p>' : ''}
+    ${P.focus ? '' : '<p class="muted">Ton besoin prioritaire ne se voit pas directement dans le nuage : regarde aussi l\'avis de ton partenaire et du prof.</p>'}
+    ${P.fb < CFG.minFrappes ? `<p class="warn">⚠️ ${P.fb} frappes observées depuis ton choix : continue d'observer pour un résultat fiable.</p>` : ''}`;
+}
+function eloBlock(C){
+  const E = eloOf(C);
+  const prof = isProf();
+  return `<div class="btn-row">${prof ? `<a class="btn primary keep-txt" href="${MOD.elobad.url}">🏆 Lancer un match avec Elobad</a>` : ''}<a class="btn keep-txt" href="${MOD.nuage.url}">🔍 Observer avec le nuage</a></div>
+    ${E ? `<p class="muted">Elobad : ELO ${E.elo} · ${E.mj} match${E.mj > 1 ? 's' : ''}${C.ref ? ` dont ${E.after} depuis ${prof ? 'le choix du besoin' : 'ton choix'}` : ''}</p>` : ''}`;
+}
+
+/* ---------------- Élève : envoi au prof / retour du prof ---------------- */
+const packCarnet = C => ({ c:C.c, n:C.n, bes:C.bes, autres:C.autres, prio:C.prio, ref:C.ref, refPrio:C.refPrio, sit:C.sit, real:C.real, u:C.u, d:new Date().toISOString() });
+async function afterSend(){
+  const C = curCarnet(), area = $('#qr-area'); if (!C || !area) return;
+  const payload = await encodePacket({ t:'C', app:CFG.id, list:[packCarnet(C)] });
+  area.innerHTML = '<div id="qr-show"></div><div class="btn-row center-row"><button class="btn green keep-txt" data-action="sentOk">✓ Le prof a scanné</button><button class="btn keep-txt" data-action="sendFile">💾 Envoyer en fichier</button></div>';
+  showQRSeries(chunkQR(payload, 'C', 300), $('#qr-show'), `📤 ${esc(C.n)}`);
+}
+function afterReceive(){
+  startScan($('#scan-area'), ['V'], async p => { const n = mergeRetours(p); toast(n ? `✓ ${n} retour${n > 1 ? 's' : ''} du prof` : 'Aucun carnet de cette tablette dans ce QR'); go(curCarnet() ? 'carnet' : 'home'); return 'stop'; });
+}
+function mergeRetours(p){
+  if (!p || p.app !== CFG.id || !Array.isArray(p.list)) return 0;
+  let n = 0;
+  p.list.forEach(r => { const C = carnet(r.c, r.n);
+    /* le carnet arrive aussi sur les tablettes de la classe : l'élève le retrouve sur n'importe laquelle */
+    if (!C.sit || (r.u && r.u >= (C.u || 0))) Object.assign(C, { bes:r.bes || [], autres:r.autres || [], prio:r.prio || null, ref:r.ref || null, sit:r.sit || null, real:[...new Set((C.real || []).concat(r.real || []))].sort(), u:Math.max(C.u || 0, r.u || 0) });
+    C.prof = { corr:r.corr || '', sitc:r.sitc || null, d:r.pd || r.d }; C.prog = r.prog || null; n++; });
+  save(); return n;
+}
+
+/* ---------------- Enseignant ---------------- */
+function viewProfHome(){
+  const cls = classes(), c = UI.cls != null ? UI.cls : (seanceCls() || cls[0] || '');
+  const L = c ? eleves(c).map(n => carnet(c, n, false) || { c, n, vide:true }) : [];
+  const nb = Object.values(ROOT.carnets).length, aCorr = Object.values(ROOT.carnets).filter(C => C.sit && !(C.prof && C.prof.d)).length;
+  return `<div class="home home-l">
+    <div class="menu-grid wide5">
+      <label class="menu-btn hl"><span class="ico">📂</span>Importer les travaux Pronote<input type="file" accept=".pdf,application/pdf,.json,application/json" multiple hidden data-action="importTravaux"></label>
+      <button class="menu-btn" data-action="go" data-view="pRecup"><span class="ico">📥</span>Récupérer par QR</button>
+      <button class="menu-btn" data-action="go" data-view="pRetours" ${nb ? '' : 'disabled'}><span class="ico">📲</span>Envoyer les retours</button>
+      <button class="menu-btn" data-action="exportCsv" ${nb ? '' : 'disabled'}><span class="ico">📄</span>Export tableur</button>
+      <a class="menu-btn" href="${MOD.elobad.url}"><span class="ico">🏆</span>Matchs Elobad</a>
+      <button class="menu-btn" data-action="go" data-view="pReglages"><span class="ico">⚙️</span>Réglages</button></div>
+    ${aCorr ? `<div class="card warn-card">✎ ${aCorr} situation${aCorr > 1 ? 's' : ''} à regarder.</div>` : ''}
+    <div class="card"><h2>📋 Carnets de la classe</h2>
+      ${cls.length > 1 ? `<div class="chips">${cls.map(x => `<button class="chip ${x === c ? 'on' : ''}" data-action="pickCls" data-c="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
+      ${L.length ? `<div class="scroll-x"><table class="tbl suivi"><thead><tr><th>Élève</th>${ETAPES.map((e, i) => `<th title="${esc(e.nom)}">${i + 1}${e.ico}</th>`).join('')}<th>Besoin prioritaire</th><th>Pertinence</th></tr></thead><tbody>
+        ${L.map(C => { const e = C.vide ? (obsOf(C).length ? 2 : 1) : etape(C), p = !C.vide && C.prof && C.prof.pert ? PERT.find(x => x.v === C.prof.pert) : null;
+          return `<tr data-action="openCarnet" data-c="${esc(C.c)}" data-n="${esc(C.n)}" class="clk"><td><b>${esc(C.n)}</b></td>${ETAPES.map((x, i) => `<td class="cst">${i + 1 < e ? '✓' : i + 1 === e ? '●' : ''}</td>`).join('')}
+            <td>${C.vide ? '' : esc(besoinTxt(C, C.prio))}</td><td>${p ? `<span class="pert-badge" style="background:${p.c}">${esc(p.nom)}</span>` : C.sit ? '<span class="muted">à noter</span>' : ''}</td></tr>`; }).join('')}
+        </tbody></table></div>` : '<p class="muted">Aucun élève : importe la liste de classe dans le nuage de points, ou récupère les carnets des tablettes.</p>'}</div>
+    <div class="card"><h3>Les outils du cycle</h3>${modBtns()}</div>${backupReminder()}</div>`;
+}
+function viewProfCarnet(C){
+  const O = obsOf(C), st = stats(O.flatMap(o => o.sh)), P = C.prof || {}, bsc = bsCurrent();
+  const sitShown = C.sit ? C.sit.data : null;
+  return `<div class="carnet">${frise(etape(C))}
+    <section class="step now"><div class="step-h"><span class="stp-i">🔍</span><h2>Diagnostic</h2></div><div class="step-b">
+      ${O.length ? `<p>${O.length} observation${O.length > 1 ? 's' : ''} du jeu de l'élève.</p>${kpiRow(st)}` : '<p class="muted">Aucune observation de cet élève dans le nuage de points de cette tablette.</p>'}</div></section>
+    <section class="step now"><div class="step-h"><span class="stp-i">🧭</span><h2>Besoins</h2></div><div class="step-b">
+      ${C.prio ? `<div class="prio-box">★ <b>${esc(besoinTxt(C, C.prio))}</b><small>${esc((FAM[besoinFam(C, C.prio)] || { nom:'Autre' }).nom)} · le ${fdate(C.ref)}</small></div>
+        ${C.bes.filter(id => id !== C.prio).length ? `<p class="muted">Autres : ${C.bes.filter(id => id !== C.prio).map(id => esc(besoinTxt(C, id))).join(' · ')}</p>` : ''}` : '<p class="muted">Pas encore de besoin choisi.</p>'}</div></section>
+    <section class="step now"><div class="step-h"><span class="stp-i">✏️</span><h2>Situation de l'élève</h2></div><div class="step-b">
+      ${sitShown ? sitCard(sitShown, `Écrite par l'élève · reçue le ${fdate(C.sit.d)}`) + `<div class="btn-row"><button class="btn keep-txt" data-action="profOpenSit">👁 Voir et corriger dans BadSitu</button>
+        ${!bsVide(bsc) && JSON.stringify(bsc) !== JSON.stringify(sitShown) ? `<button class="btn keep-txt" data-action="profJoinSit">📎 Joindre ma version corrigée (« ${esc(bsc.title || 'situation en cours')} »)</button>` : ''}</div>
+        ${P.sitc ? sitCard(P.sitc, '✎ Version corrigée jointe') + '<div class="btn-row"><button class="btn keep-txt" data-action="profDropSitc">✕ Retirer la version corrigée</button></div>' : ''}`
+        : '<p class="muted">Pas encore de situation reçue.</p>'}</div></section>
+    <section class="step now"><div class="step-h"><span class="stp-i">🧑‍🏫</span><h2>Mon retour</h2></div><div class="step-b">
+      <label class="lbl">Corrections et conseils (vus par l'élève)</label>
+      <textarea id="corr" rows="4" placeholder="Ex. Ajoute une zone cible au fond, 10 volants par série…">${esc(P.corr || '')}</textarea>
+      <label class="lbl">Pertinence de la situation <span class="muted">· ne s'affiche jamais chez l'élève</span></label>
+      <div class="pert-row">${PERT.map(p => `<button class="pert-btn ${P.pert === p.v ? 'on' : ''}" style="--pc:${p.c}" data-action="setPert" data-v="${p.v}">${esc(p.nom)}</button>`).join('')}</div>
+      <div class="btn-row"><button class="btn primary keep-txt" data-action="saveRetour">✓ Enregistrer mon retour</button>${P.d ? `<span class="muted">Enregistré le ${fdateH(P.d)}</span>` : ''}</div></div></section>
+    <section class="step now"><div class="step-h"><span class="stp-i">📈</span><h2>Entraînement et progrès</h2></div><div class="step-b">
+      <p>${C.real.length ? `Situation réalisée ${C.real.length} fois : ${C.real.map(fdate).join(', ')}` : 'Situation pas encore réalisée.'}</p>${progres(C, O)}${eloBlock(C)}</div></section></div>`;
+}
+function viewRetours(){
+  const L = Object.values(ROOT.carnets).filter(C => C.prof && C.prof.d);
+  return `<div class="card"><p>${L.length} retour${L.length > 1 ? 's' : ''} prêt${L.length > 1 ? 's' : ''}. Chaque tablette élève touche « 📷 Recevoir le retour du prof » dans le carnet : elle garde les retours de ses élèves. La note de pertinence n'est jamais envoyée.</p><div id="qr-area"></div></div>`;
+}
+async function afterRetours(){
+  const L = Object.values(ROOT.carnets).filter(C => C.prof && C.prof.d), area = $('#qr-area');
+  if (!L.length || !area) return;
+  const payload = await encodePacket({ t:'V', app:CFG.id, list:L.map(C => Object.assign(packCarnet(C), { corr:C.prof.corr || '', sitc:C.prof.sitc || null, pd:C.prof.d, prog:progData(C, obsOf(C)) })) });
+  showQRSeries(chunkQR(payload, 'V', 300), area, '📲 Retours du prof');
+}
+function recupList(){
+  const L = Object.values(ROOT.carnets).filter(C => C.sit).sort((a, b) => b.u - a.u).slice(0, 12);
+  return L.length ? `<div class="names">${L.map(C => `<span class="name-btn has">${esc(C.n)}<small>${esc(C.c)}</small></span>`).join('')}</div>` : '';
+}
+function afterRecup(){
+  const l = $('#recup-list'); if (l) l.innerHTML = recupList();
+  startScan($('#scan-area'), ['C'], async p => { const n = mergeCarnets(p); toast(`✓ ${n} carnet${n > 1 ? 's' : ''}`); const l = $('#recup-list'); if (l) l.innerHTML = recupList(); return 'continue'; });
+}
+/* l'élève tape sa classe à la maison (« 2nde4 », « 2de 4 »…) : on le retrouve d'abord par son nom dans les listes */
+function carnetProf(c, n){
+  const k = normName(n), simple = x => normName(x).replace(/[^a-z0-9]/g, '');
+  const exact = ROOT.carnets[keyOf(c, n)]; if (exact) return exact;
+  const byName = Object.values(ROOT.carnets).filter(C => normName(C.n) === k);
+  if (byName.length === 1) return byName[0];
+  const m = byName.find(C => simple(C.c) === simple(c)); if (m) return m;
+  const R = NUAGE().roster || {}, cls = Object.keys(R).filter(x => (R[x] || []).some(e => normName(typeof e === 'string' ? e : e.n) === k));
+  const c2 = cls.length === 1 ? cls[0] : cls.find(x => simple(x) === simple(c)) || c;
+  return carnet(c2, n);
+}
+/* fusion côté prof : les champs de l'élève sont remplacés, les champs du prof (corrections, pertinence) sont gardés */
+function mergeCarnets(p){
+  if (!p || p.app !== CFG.id || !Array.isArray(p.list)) return 0;
+  p.list.forEach(r => { const C = carnetProf(r.c, r.n);
+    if (C.u && r.u && C.u > r.u && C.sit && !r.sit) return;
+    const changed = JSON.stringify(C.sit) !== JSON.stringify(r.sit);
+    Object.assign(C, { bes:r.bes || [], autres:r.autres || [], prio:r.prio || null, ref:r.ref || null, refPrio:r.refPrio || r.prio || null, sit:r.sit || null, real:[...new Set((C.real || []).concat(r.real || []))].sort(), u:Date.now() });
+    if (changed && C.prof && C.prof.d) C.prof.nouv = true; });
+  save(); return p.list.length;
+}
+function viewReglages(){
+  return `<div class="card"><h2>💾 Sauvegarde</h2><p>Les carnets, corrections et notes de pertinence restent sur cette tablette : sauvegarde-les régulièrement.</p>
+      <div class="btn-row"><button class="btn primary keep-txt" data-action="backup">💾 Sauvegarder</button><label class="btn keep-txt">📂 Restaurer<input type="file" accept=".json,application/json" hidden data-action="restore"></label></div></div>
+    <div class="card"><h2>🔒 Code enseignant</h2><div class="btn-row"><button class="btn keep-txt" data-action="setPin">✎ Changer le code</button></div></div>
+    <div class="card"><h2>🗑 Carnets</h2><div class="btn-row"><button class="btn red keep-txt" data-action="wipe">🗑 Effacer tous les carnets de la tablette</button></div></div>`;
+}
+function backupReminder(){
+  if (!Object.keys(ROOT.carnets).length) return '';
+  const last = ROOT.lastBackup ? Math.round((Date.now() - ROOT.lastBackup) / 864e5) : null;
+  if (last != null && last < 7) return '';
+  return `<div class="card warn-card">💾 ${last == null ? 'Aucune sauvegarde des carnets.' : `Dernière sauvegarde il y a ${last} jours.`} <button class="btn keep-txt" data-action="backup">💾 Sauvegarder</button></div>`;
+}
+function exportCsv(){
+  const rows = [['Classe', 'Élève', 'Besoin prioritaire', 'Famille', 'Autres besoins', 'Situation', 'Forme', 'Corrections', 'Pertinence (1-5)', 'Pertinence', 'Réalisée (fois)', 'Choix du besoin']];
+  Object.values(ROOT.carnets).sort((a, b) => (a.c + a.n).localeCompare(b.c + b.n, 'fr')).forEach(C => { const P = C.prof || {}, p = PERT.find(x => x.v === P.pert);
+    rows.push([C.c, C.n, besoinTxt(C, C.prio), (FAM[besoinFam(C, C.prio)] || { nom:C.prio ? 'Autre' : '' }).nom, C.bes.filter(id => id !== C.prio).map(id => besoinTxt(C, id)).join(' / '),
+      C.sit ? C.sit.data.title || '' : '', C.sit ? FORMES[C.sit.data.workKey] || '' : '', P.corr || '', P.pert || '', p ? p.nom : '', C.real.length, C.ref ? fdate(C.ref) : '']); });
+  const csv = '\ufeff' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }));
+  a.download = `carnets-badminton-${new Date().toISOString().slice(0, 10)}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+/* ---------------- Travail rendu sur Pronote : PDF lisible + carnet caché dedans ----------------
+   Le PDF montre la situation (lisible dans Pronote) et garde le carnet de l'élève dans ses
+   propriétés (mots-clés « NEPSBAD1: » + paquet Base45 compressé). L'enseignant importe les PDF
+   téléchargés depuis Pronote : chaque situation retombe dans la fiche de l'élève. */
+const PDF_TAG = 'NEPSBAD1:';
+async function rendrePDF(C){
+  if (!C || !C.sit) return;
+  if (!window.jspdf) return toast('⚠️ Outil PDF absent : recharge l\'appli avec une connexion');
+  const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' }), W = 210, M = 16, s = C.sit.data, P = C.prof || {};
+  const ascii = t => String(t || '').replace(/[’]/g, "'").replace(/[«»]/g, '"').replace(/[–—]/g, '-').replace(/[^\x20-\xFF\n]/g, '');
+  let y = 0;
+  doc.setFillColor(0, 0, 145); doc.rect(0, 0, W, 26, 'F');
+  doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.text('Badminton - Ma situation d\'entraînement', M, 12);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text(ascii(`${C.n}${C.c ? '  -  ' + C.c : ''}  -  rendu le ${new Date().toLocaleDateString('fr-FR')}`), M, 20);
+  doc.setTextColor(10, 22, 51); y = 36;
+  const bloc = (titre, txt, size = 11) => { if (!txt) return; doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(0, 0, 145); doc.text(ascii(titre), M, y); y += 6;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(size); doc.setTextColor(10, 22, 51);
+    const L = doc.splitTextToSize(ascii(txt), W - 2 * M); if (y + L.length * 5.2 > 280) { doc.addPage(); y = 20; } doc.text(L, M, y); y += L.length * 5.2 + 5; };
+  const fam = FAM[besoinFam(C, C.prio)];
+  bloc('Mon besoin prioritaire', besoinTxt(C, C.prio) + (fam ? `  (${fam.nom})` : ''), 13);
+  const autres = C.bes.filter(id => id !== C.prio).map(id => '- ' + besoinTxt(C, id)).join('\n'); bloc('Mes autres besoins', autres);
+  doc.setDrawColor(31, 141, 107); doc.setLineWidth(.6); doc.line(M, y - 2, W - M, y - 2); y += 4;
+  bloc('Titre de la situation', s.title || 'Situation sans titre', 13);
+  bloc('Forme de travail', (FORMES[s.workKey] || s.workKey || '') + ((s.shots || []).length ? `  -  ${s.shots.length} frappes` : ''));
+  bloc('But', s.goal); bloc('Dispositif et consignes', s.deviceText); bloc('Critère de réussite', s.success);
+  if (C.real.length) bloc('Séances réalisées', C.real.map(fdate).join(', '));
+  if (P.corr) bloc('Corrections du professeur', P.corr);
+  doc.setFontSize(9); doc.setTextColor(91, 100, 120);
+  doc.text(ascii('Fichier à rendre dans Pronote (Travail à faire). Le professeur l\'importe dans l\'appli Badminton : la situation complète (animation BadSitu) est dans ce PDF.'), M, 290, { maxWidth:W - 2 * M });
+  const payload = await encodePacket({ t:'C', app:CFG.id, list:[packCarnet(C)] });
+  doc.setProperties({ title:ascii(`Situation badminton - ${C.n}`), subject:'Badminton - carnet de l\'élève', author:ascii(C.n), creator:'Badminton (N\'EPS)', keywords:PDF_TAG + payload });
+  const name = `situation-badminton-${normName(C.n).replace(/[^a-z0-9]+/g, '-')}.pdf`;
+  const blob = doc.output('blob');
+  try { const f = new File([blob], name, { type:'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files:[f] }) && matchMedia('(pointer:coarse)').matches) { await navigator.share({ files:[f], title:name }); C.env = new Date().toISOString(); save(); render(); return; } } catch(e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  C.env = new Date().toISOString(); save(); render(); toast('📄 PDF prêt : dépose-le dans Pronote');
+}
+/* import côté prof : PDF rendus (un ou plusieurs) ou fichiers carnet .json */
+async function importTravaux(files){
+  let ok = 0, ko = [];
+  for (const f of files) {
+    try {
+      let p = null;
+      if (/\.json$/i.test(f.name) || f.type.includes('json')) p = JSON.parse(await f.text());
+      else { const txt = new TextDecoder('latin1').decode(await f.arrayBuffer()), i = txt.indexOf(PDF_TAG);
+        if (i < 0) throw new Error('pas de carnet'); const m = txt.slice(i + PDF_TAG.length).match(/^[0-9A-Z $%*+\-.\/:]+/); p = await decodePacket(m[0]); }
+      ok += mergeCarnets(p) || 0; if (!(p && p.list)) throw new Error('fichier inconnu');
+    } catch(e) { ko.push(f.name); }
+  }
+  toast(`✓ ${ok} situation${ok > 1 ? 's' : ''} importée${ok > 1 ? 's' : ''}${ko.length ? ` · ⚠️ ${ko.length} fichier${ko.length > 1 ? 's' : ''} non reconnu${ko.length > 1 ? 's' : ''}` : ''}`, 4000);
+  if (ko.length) console.warn('Fichiers non reconnus :', ko);
+  render();
+}
+
+/* ---------------- Actions ---------------- */
+const ACT = {
+  go: el => go(el.dataset.view),
+  setRole: el => { if (el.dataset.r === 'prof') pinPad(() => { ROOT.role = 'prof'; UI.unlocked = true; sessionStorage.setItem(ROOT_KEY + '_prof', '1'); save(); go('home'); }); else { ROOT.role = 'eleve'; save(); go('home'); } },
+  swRole: () => { if (isProf()) { UI.unlocked = false; sessionStorage.removeItem(ROOT_KEY + '_prof'); ROOT.role = 'eleve'; save(); go('home'); } else pinPad(() => { ROOT.role = 'prof'; UI.unlocked = true; sessionStorage.setItem(ROOT_KEY + '_prof', '1'); save(); go('home'); }); },
+  pickCls: el => go('home', { cls:el.dataset.c }),
+  openMe: el => { const C = carnet(el.dataset.c, el.dataset.n); save(); go('carnet', { key:keyOf(C.c, C.n), edit:false }); },
+  addMe: async el => { const n = await textBox('Ton nom et ton prénom', ''); if (!n) return;
+    const c = el.dataset.c || (await textBox('Ta classe (ex. 2nde 4)', '')) || ''; const C = carnet(c.trim(), n); save(); go('carnet', { key:keyOf(C.c, C.n), edit:false }); },
+  openCarnet: el => { const C = carnet(el.dataset.c, el.dataset.n); save(); go('carnet', { key:keyOf(C.c, C.n) }); },
+  tgNeed: (el, e) => { if (e.target.closest('[data-action="setPrio"]')) return; const C = curCarnet(), id = el.dataset.id, i = C.bes.indexOf(id);
+    if (i >= 0) { C.bes.splice(i, 1); if (C.prio === id) C.prio = null; } else { C.bes.push(id); if (!C.prio) C.prio = id; }
+    C.u = Date.now(); save(); render(); },
+  setPrio: (el, e) => { e.stopPropagation(); const C = curCarnet(); C.prio = el.dataset.id; if (!C.bes.includes(C.prio)) C.bes.push(C.prio); C.u = Date.now(); save(); render(); },
+  addAutre: async () => { const t = await textBox('Mon autre besoin', ''); if (!t) return; const C = curCarnet(), id = 'x' + rnd(4);
+    C.autres = C.autres || []; C.autres.push({ id, txt:t }); C.bes.push(id); if (!C.prio) C.prio = id; C.u = Date.now(); save(); render(); },
+  saveNeeds: () => { const C = curCarnet(); if (!C.prio) return;
+    if (!C.ref || C.refPrio !== C.prio) { C.ref = new Date().toISOString(); C.refPrio = C.prio; }
+    C.u = Date.now(); UI.edit = false; save(); render(); toast('✓ Besoins enregistrés'); },
+  editNeeds: () => { UI.edit = true; render(); },
+  writeSit: () => { const C = curCarnet(); openBadSitu(C, C.sit && JSON.stringify(bsCurrent()) !== JSON.stringify(C.sit.data) ? C.sit.data : null); },
+  joinSit: () => { const C = curCarnet(), s = bsCurrent(); if (bsVide(s)) return; C.sit = { data:JSON.parse(JSON.stringify(s)), d:new Date().toISOString() }; C.env = null; C.u = Date.now(); save(); render(); toast('📎 Situation jointe au carnet'); },
+  sentOk: () => { const C = curCarnet(); C.env = new Date().toISOString(); save(); go('carnet'); },
+  pdf: () => rendrePDF(curCarnet()),
+  sendFile: async () => { const C = curCarnet(); await downloadJSON({ neps:'carnet', app:CFG.id, list:[packCarnet(C)] }, `carnet-${normName(C.n).replace(/ /g, '-')}.json`); },
+  doSit: () => { const C = curCarnet(); openBadSitu(C, (C.prof && C.prof.sitc) || C.sit.data); },
+  realise: () => { const C = curCarnet(), today = new Date().toISOString().slice(0, 10);
+    if (C.real.some(d => d.slice(0, 10) === today)) return toast('Déjà cochée aujourd\'hui');
+    C.real.push(new Date().toISOString()); C.u = Date.now(); save(); render(); toast('✅ Bravo !'); },
+  profOpenSit: () => { const C = curCarnet(); openBadSitu(C, (C.prof && C.prof.sitc) || C.sit.data); },
+  profJoinSit: () => { const C = curCarnet(), s = bsCurrent(); C.prof = Object.assign({}, C.prof, { sitc:JSON.parse(JSON.stringify(s)) }); save(); render(); toast('📎 Version corrigée jointe'); },
+  profDropSitc: () => { const C = curCarnet(); if (C.prof) delete C.prof.sitc; save(); render(); },
+  setPert: el => { const C = curCarnet(), v = +el.dataset.v; keepCorr(C); C.prof = Object.assign({}, C.prof, { pert:C.prof && C.prof.pert === v ? null : v }); save(); render(); },
+  saveRetour: () => { const C = curCarnet(); keepCorr(C); C.prof = Object.assign({}, C.prof, { d:new Date().toISOString() }); delete C.prof.nouv; save(); render(); toast('✓ Retour enregistré'); },
+  exportCsv: () => exportCsv(),
+  backup: async () => { await downloadJSON(await encodeBackup(ROOT), `sauvegarde-badminton-cycle-${new Date().toISOString().slice(0, 10)}.json`); ROOT.lastBackup = Date.now(); save(); render(); },
+  setPin: async () => { const p = await textBox('Nouveau code (4 chiffres)', ''); if (!/^\d{4}$/.test(p || '')) return p && toast('4 chiffres'); ROOT.pin = p; save(); toast('✓ Code changé'); },
+  wipe: async () => { if (await confirmBox('Effacer les carnets', 'Tous les carnets, corrections et notes de cette tablette seront effacés. As-tu fait une sauvegarde ?', 'Effacer', true)) { ROOT.carnets = {}; save(); go('home'); } },
+};
+const keepCorr = C => { const t = $('#corr'); if (t) C.prof = Object.assign({}, C.prof, { corr:t.value.trim() }); };
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-action]'); if (!el || el.tagName === 'INPUT') return;
+  const f = ACT[el.dataset.action]; if (f) f(el, e);
+});
+document.addEventListener('change', async e => {
+  const el = e.target;
+  if (el.dataset.action === 'importTravaux' && el.files.length) { await importTravaux([...el.files]); el.value = ''; return; }
+  if (el.dataset.action !== 'restore' || !el.files[0]) return;
+  try { const o = JSON.parse(await el.files[0].text());
+    if (o.neps === 'carnet') { const n = mergeCarnets(o); toast(`✓ ${n} carnet${n > 1 ? 's' : ''}`); }
+    else { const r = await decodeBackup(o); if (await confirmBox('Restaurer', 'Remplacer les carnets de la tablette par la sauvegarde ?', 'Restaurer', true)) { ROOT = Object.assign(ROOT, r, { role:ROOT.role }); save(); toast('✓ Restauré'); } }
+    go('home');
+  } catch(err) { toast('⚠️ ' + err.message); }
+});
+/* retour depuis un module (bouton précédent) : on relit les données */
+addEventListener('pageshow', e => { if (e.persisted) render(); });
+addEventListener('visibilitychange', () => { if (!document.hidden && ['home', 'carnet'].includes(UI.view)) { const t = $('#corr'); if (!t || document.activeElement !== t) render(); } });
+
+/* ---------------- Démarrage ---------------- */
+loadRoot();
+UI.key = ROOT.cur;
+$('#signature').innerHTML = `<span>by</span> <b>${esc(CFG.author)}</b>`;
+$('#app-version').textContent = 'v' + APP_VERSION;
+/* le code prof est redemandé à chaque ouverture de l'appli, pas en revenant de BadSitu ou d'Elobad */
+UI.unlocked = ROOT.role === 'prof' && sessionStorage.getItem(ROOT_KEY + '_prof') === '1';
+if (UI.key && ROOT.carnets[UI.key] && ROOT.role) UI.view = 'carnet';
+render();
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

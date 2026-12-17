@@ -1,0 +1,16 @@
+{
+  "name": "Badminton – N'EPS numérique",
+  "short_name": "Badminton",
+  "description": "Badminton CA4 · nuage de points, BadSitu, Elobad et carnet de progrès – Quentin Delisle",
+  "lang": "fr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#E2F2EA",
+  "theme_color": "#000091",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
