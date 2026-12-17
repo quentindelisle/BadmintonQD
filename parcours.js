@@ -135,7 +135,7 @@ function openBadSitu(C, sit){
     s.ui = Object.assign({}, BS_UI, s.ui, { activeMode: k === 'posteFixe' ? 'pfCible' : k === 'multivolant' ? 'mvCible' : k === 'routine' ? 'frappe' : 'placement', isPlayingShots:false, playIndex:-1, pendingShotStart:null, selectedAnnotation:null, flashLabels:[] });
   }
   try { localStorage.setItem(MOD.badsitu.cle, JSON.stringify(s)); } catch(e){ toast('⚠️ Mémoire pleine'); return; }
-  location.href = MOD.badsitu.url;
+  showTab('badsitu', true);
 }
 function sitCard(sit, title){
   if (!sit) return '';
@@ -172,6 +172,33 @@ function eleves(c){
 }
 const seanceCls = () => { const s = NUAGE().seance; return s && s.c ? s.c : ''; };
 
+/* ---------------- Onglets : une seule appli, les modules s'affichent dedans ----------------
+   Chaque module est chargé une fois dans un cadre (même adresse, mêmes données) et reste vivant :
+   on passe de l'un à l'autre sans rien perdre. Quand le carnet change des données d'un module
+   (liste de classe, situation à ouvrir), ce module est rechargé à son prochain affichage. */
+const TABS = [ { k:'carnet', ico:'📒', nom:'Carnet' }, { k:'nuage', ico:'🔍', nom:'Nuage de points' }, { k:'badsitu', ico:'✏️', nom:'BadSitu' }, { k:'elobad', ico:'🏆', nom:'Elobad', prof:true } ];
+const TAB = { cur:'carnet', stale:{} };
+function renderTabs(){
+  const el = $('#tabs'); if (!el) return;
+  const L = TABS.filter(t => !t.prof || isProf() || TAB.cur === t.k);
+  el.innerHTML = L.map(t => `<button class="tab ${TAB.cur === t.k ? 'on' : ''}" data-action="tab" data-k="${t.k}" aria-label="${t.nom}"><span class="ico">${t.ico}</span><span class="tl">${t.nom}</span></button>`).join('');
+  el.hidden = !ROOT.role;
+}
+function showTab(k, reload){
+  TAB.cur = k; document.body.classList.toggle('in-module', k !== 'carnet');
+  $$('#frames iframe').forEach(f => f.hidden = f.dataset.k !== k);
+  if (k !== 'carnet') {
+    let f = $(`#frames iframe[data-k="${k}"]`);
+    if (!f) { f = document.createElement('iframe'); f.dataset.k = k; f.allow = 'camera; fullscreen; clipboard-write'; f.title = MOD[k].nom; f.src = MOD[k].url + 'index.html'; $('#frames').appendChild(f); }
+    else if (reload || TAB.stale[k]) f.contentWindow.location.reload();
+    TAB.stale[k] = false;
+  } else render();
+  renderTabs();
+}
+const staleMod = (...ks) => ks.forEach(k => TAB.stale[k] = true);
+/* liens vers un module : on reste dans l'appli */
+const modLink = (k, txt, cls = '') => `<button class="btn keep-txt ${cls}" data-action="tab" data-k="${k}">${txt}</button>`;
+
 /* ---------------- Barre haute ---------------- */
 const icoBtn = (ico, label, attrs = '', cls = '') => `<button class="btn ico-btn ${cls}" ${attrs} aria-label="${label}" title="${label}">${ico}</button>`;
 const homeBtn = () => icoBtn('⌂', 'Accueil', 'data-action="go" data-view="home"');
@@ -189,9 +216,9 @@ function go(view, o = {}){ Object.assign(UI, o); UI.view = view;
 function render(){
   stopScan(); clearInterval(qrTimer);
   const m = $('#main'); let v = UI.view;
-  if (!ROOT.role) { setTop(CFG.name, CFG.sub); m.innerHTML = viewRole(); return; }
+  if (!ROOT.role) { setTop(CFG.name, CFG.sub); m.innerHTML = viewRole(); renderTabs(); return; }
   const prof = isProf();
-  const elViews = ['home', 'carnet', 'send', 'receive'], profViews = ['home', 'carnet', 'pRecup', 'pRetours', 'pReglages'];
+  const elViews = ['home', 'carnet', 'send', 'receive'], profViews = ['home', 'carnet', 'pRecup', 'pRetours', 'pReglages', 'pClasses'];
   if (!(prof ? profViews : elViews).includes(v)) v = UI.view = 'home';
   if (v === 'carnet' && !curCarnet()) v = UI.view = 'home';
   if (v === 'home') { setTop(CFG.name, prof ? 'Espace enseignant' : CFG.sub); m.innerHTML = prof ? viewProfHome() : viewHomeEleve(); }
@@ -202,6 +229,8 @@ function render(){
   else if (v === 'pRecup') { setTop('📥 Récupérer les carnets', 'QR des tablettes élèves', homeBtn()); m.innerHTML = `<div class="card"><p class="muted">Chaque élève ouvre son carnet et touche 📤. Scanne les QR les uns après les autres.</p><div id="recup-list"></div></div><div id="scan-area"></div>`; afterRecup(); }
   else if (v === 'pRetours') { setTop('📲 Envoyer les retours', 'Corrections pour les tablettes élèves (sans la note de pertinence)', homeBtn()); m.innerHTML = viewRetours(); afterRetours(); }
   else if (v === 'pReglages') { setTop('⚙️ Réglages', '', homeBtn()); m.innerHTML = viewReglages(); }
+  else if (v === 'pClasses') { setTop('👥 Listes de classe', 'Importées une fois, valables partout (carnet, nuage de points, Elobad)', homeBtn()); m.innerHTML = viewClasses(); }
+  renderTabs();
 }
 
 function viewRole(){
@@ -218,7 +247,7 @@ const ETAPES = [
 function frise(cur){
   return `<div class="frise">${ETAPES.map((e, i) => `<div class="fr-step ${i + 1 < cur ? 'done' : i + 1 === cur ? 'now' : ''}"><span class="fr-n">${i + 1 < cur ? '✓' : i + 1}</span><span class="fr-i">${e.ico}</span><span class="fr-t">${e.nom}</span></div>`).join('')}</div>`;
 }
-const modBtns = () => `<div class="mod-row">${Object.entries(MOD).map(([k, M]) => `<a class="mod-btn mod-${k}" href="${M.url}"><span class="ico">${M.ico}</span>${esc(M.nom)}</a>`).join('')}</div>`;
+const modBtns = () => `<div class="mod-row">${Object.entries(MOD).filter(([k]) => k !== 'elobad' || isProf()).map(([k, M]) => `<button class="mod-btn mod-${k}" data-action="tab" data-k="${k}"><span class="ico">${M.ico}</span>${esc(M.nom)}</button>`).join('')}</div>`;
 
 /* ---------------- Élève : accueil (choix de son nom) ---------------- */
 function viewHomeEleve(){
@@ -251,7 +280,7 @@ function viewCarnet(C){
       ${st.n < CFG.minFrappes ? `<p class="warn">⚠️ Seulement ${st.n} frappes : fais-toi observer encore pour un diagnostic fiable.</p>` : ''}
       ${sug.length ? `<p class="muted">Le nuage repère : ${sug.map(id => esc(besoinTxt(C, id))).join(' · ')}</p>` : ''}`
     : `<p>Fais-toi observer pendant un match : ton partenaire touche le terrain là où tes volants arrivent.</p>`)
-    + `<div class="btn-row"><a class="btn primary keep-txt" href="${MOD.nuage.url}">🔍 Ouvrir le nuage de points</a></div>`;
+    + `<div class="btn-row">${modLink('nuage', '🔍 Ouvrir le nuage de points', 'primary')}</div>`;
   /* 2 · besoins */
   const sel = new Set(C.bes), edit = UI.edit || !C.ref;
   const chip = (id, txt) => `<button class="need-chip ${sel.has(id) ? 'on' : ''} ${C.prio === id ? 'prio' : ''} ${sug.includes(id) ? 'sug' : ''}" data-action="tgNeed" data-id="${id}">
@@ -322,7 +351,7 @@ function progres(C, O){
 function eloBlock(C){
   const E = eloOf(C);
   const prof = isProf();
-  return `<div class="btn-row">${prof ? `<a class="btn primary keep-txt" href="${MOD.elobad.url}">🏆 Lancer un match avec Elobad</a>` : ''}<a class="btn keep-txt" href="${MOD.nuage.url}">🔍 Observer avec le nuage</a></div>
+  return `<div class="btn-row">${prof ? modLink('elobad', '🏆 Lancer un match avec Elobad', 'primary') : ''}${modLink('nuage', '🔍 Observer avec le nuage')}</div>
     ${E ? `<p class="muted">Elobad : ELO ${E.elo} · ${E.mj} match${E.mj > 1 ? 's' : ''}${C.ref ? ` dont ${E.after} depuis ${prof ? 'le choix du besoin' : 'ton choix'}` : ''}</p>` : ''}`;
 }
 
@@ -348,6 +377,89 @@ function mergeRetours(p){
   save(); return n;
 }
 
+/* ---------------- Listes de classe : un seul import pour tout ----------------
+   Fichier Excel ou CSV (export Pronote « Élève », ou colonnes Nom, Prénom, Sexe, Classe).
+   La liste est écrite dans le nuage de points (choix joueur / observateur, carnets) ET dans Elobad
+   (une classe Elobad par classe, élèves à 100 ELO ; les élèves déjà présents gardent leur ELO). */
+function splitNom(raw){
+  const w = String(raw || '').trim().split(/\s+/).filter(Boolean);
+  let k = 0; while (k < w.length - 1 && w[k] === w[k].toUpperCase() && /\p{L}/u.test(w[k])) k++;
+  if (k === 0) k = 1;
+  return { nom:capName(w.slice(0, k).join(' ')), prenom:capName(w.slice(k).join(' ')) };
+}
+function parseClasse(rows){
+  const N = v => normName(String(v ?? '')).replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+  let hi = -1, h = [];
+  for (let i = 0; i < Math.min(10, rows.length); i++) { const r = rows[i].map(N);
+    if (r.some(x => /^(nom|prenom|eleve|eleves|nom prenom|nom et prenom|nom complet|identite|classe|sexe|genre)$/.test(x))) { hi = i; h = r; break; } }
+  const ix = re => h.findIndex(x => re.test(x));
+  const iFull = ix(/^(eleve|eleves|nom prenom|nom et prenom|nom complet|identite)$/), iNom = ix(/^nom( de famille)?$/), iPre = ix(/^prenom/), iCls = ix(/^(classe|groupe|division)/), iSex = ix(/^(sexe|genre|sex|f g|g f|m f|f m)$/);
+  const sx = v => { v = N(v); return /^(f|fille|feminin|femme|female)$/.test(v) ? 'F' : /^(g|m|h|garcon|masculin|homme|male)$/.test(v) ? 'G' : ''; };
+  const out = [];
+  rows.slice(hi + 1).forEach(r => { const t = k => String(r[k] ?? '').trim();
+    let p;
+    if (iNom >= 0 && iPre >= 0) p = { nom:capName(t(iNom)), prenom:capName(t(iPre)) };
+    else if (iFull >= 0) p = splitNom(t(iFull));
+    else if (iNom >= 0) p = splitNom(t(iNom));
+    else { const cells = r.map(String).map(x => x.trim()).filter(x => x && !/^[\d\s\/.:-]+$/.test(x)); p = splitNom(cells.slice(0, 2).join(' ')); }
+    const n = `${p.nom} ${p.prenom}`.trim(); if (!n || /^[\d\s]+$/.test(n)) return;
+    out.push({ n, nom:p.nom, prenom:p.prenom, c:iCls >= 0 ? t(iCls) : '', s:iSex >= 0 ? sx(r[iSex]) : '' }); });
+  return out;
+}
+function ecrireClasses(by){
+  /* nuage de points */
+  const nu = readLS(MOD.nuage.cle) || {}; nu.roster = nu.roster || {};
+  /* Elobad */
+  const elo = Object.assign({ classes:{}, matches:[], masteryAwards:[], activeClassId:null, adminPassword:'0000' }, readLS(MOD.elobad.cle) || {});
+  const uid = p => p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  let nb = 0;
+  Object.entries(by).forEach(([c, L]) => {
+    const cur = (nu.roster[c] || []).map(x => typeof x === 'string' ? { n:x, s:'' } : x);
+    L.forEach(x => { const e = cur.find(y => normName(y.n) === normName(x.n)); if (e) { if (x.s) e.s = x.s; } else { cur.push({ n:x.n, s:x.s }); nb++; } });
+    nu.roster[c] = cur.sort((a, b) => a.n.localeCompare(b.n, 'fr'));
+    let ec = Object.values(elo.classes).find(k => normName(k.name) === normName(c));
+    if (!ec) { const id = uid('c'); ec = elo.classes[id] = { id, name:c, createdAt:Date.now(), students:[] }; }
+    L.forEach(x => { if (!ec.students.some(s => normName(s.nom + ' ' + s.prenom) === normName(x.n)))
+      ec.students.push({ id:uid('s'), nom:x.nom, prenom:x.prenom, elo:100, mj:0, v:0, d:0, pf:0, pa:0, masteryElo:0, leaderWinStreak:0 }); });
+    if (!elo.activeClassId) elo.activeClassId = ec.id;
+  });
+  localStorage.setItem(MOD.nuage.cle, JSON.stringify(nu)); localStorage.setItem(MOD.elobad.cle, JSON.stringify(elo));
+  staleMod('nuage', 'elobad'); return nb;
+}
+function viewClasses(){
+  const R = NUAGE().roster || {}, elo = readLS(MOD.elobad.cle) || { classes:{} }, cls = Object.keys(R).sort((a, b) => a.localeCompare(b, 'fr'));
+  return `<div class="card"><h2>📥 Importer une liste</h2><p>Export Pronote (liste d'élèves) ou fichier Excel / CSV avec les colonnes Nom, Prénom, Sexe, Classe. Une seule fois : la liste sert au carnet, au nuage de points et à Elobad.</p>
+      <div class="btn-row"><label class="btn primary keep-txt">📥 Choisir le fichier<input type="file" accept=".xlsx,.xls,.ods,.csv,.txt" hidden data-action="importClasse"></label></div></div>
+    <div class="card"><h2>👥 Classes</h2>${cls.length ? `<table class="tbl suivi"><thead><tr><th>Classe</th><th>Élèves</th><th>Elobad</th><th></th></tr></thead><tbody>
+      ${cls.map(c => { const ec = Object.values(elo.classes || {}).find(k => normName(k.name) === normName(c));
+        return `<tr><td><b>${esc(c)}</b></td><td>${(R[c] || []).length}</td><td>${ec ? `✓ ${ec.students.length}` : '–'}</td><td><button class="btn keep-txt" data-action="syncCls" data-c="${esc(c)}">↻ Envoyer à Elobad</button></td></tr>`; }).join('')}</tbody></table>`
+      : '<p class="muted">Aucune liste pour le moment.</p>'}
+      <p class="muted">Garçon / fille, ajouter ou retirer un élève : dans le nuage de points (✎ sur la liste), puis « ↻ Envoyer à Elobad ».</p></div>`;
+}
+/* CSV : UTF-8 ou Windows-1252 (exports Pronote / Excel), séparateur ; , ou tabulation */
+async function lireCSV(f){
+  const buf = await f.arrayBuffer(); let txt;
+  try { txt = new TextDecoder('utf-8', { fatal:true }).decode(buf); } catch(e){ txt = new TextDecoder('windows-1252').decode(buf); }
+  txt = txt.replace(/^\ufeff/, ''); const first = txt.split(/\r?\n/)[0], d = ['\t', ';', ','].sort((a, b) => first.split(b).length - first.split(a).length)[0];
+  return txt.split(/\r?\n/).filter(l => l.trim()).map(l => { const out = []; let cur = '', q = false;
+    for (let i = 0; i < l.length; i++) { const ch = l[i]; if (ch === '"') { if (q && l[i + 1] === '"') { cur += '"'; i++; } else q = !q; } else if (ch === d && !q) { out.push(cur); cur = ''; } else cur += ch; }
+    out.push(cur); return out.map(x => x.trim()); });
+}
+async function importClasse(f){
+  const csv = /\.(csv|txt)$/i.test(f.name);
+  if (!csv && !window.XLSX) return toast('⚠️ Excel pas encore chargé, réessaie');
+  try {
+    const rows = csv ? await lireCSV(f) : (wb => XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header:1, defval:'', raw:false }))(XLSX.read(await f.arrayBuffer()));
+    const list = parseClasse(rows); if (!list.length) return toast('⚠️ Aucun élève trouvé dans ce fichier', 3500);
+    let def = '';
+    if (list.some(x => !x.c)) { def = await textBox('🏫 Classe de cette liste', f.name.replace(/\.[^.]+$/, '')); if (def == null) return; def = def.trim(); }
+    const by = {}; list.forEach(x => { const c = x.c || def; (by[c] = by[c] || []).push(x); });
+    const nb = ecrireClasses(by);
+    toast(`✓ ${Object.keys(by).length} classe${Object.keys(by).length > 1 ? 's' : ''} · ${list.length} élèves (${nb} nouveaux) · carnet, nuage et Elobad`, 4000);
+    UI.cls = Object.keys(by)[0]; render();
+  } catch(e) { toast('⚠️ ' + e.message, 3500); }
+}
+
 /* ---------------- Enseignant ---------------- */
 function viewProfHome(){
   const cls = classes(), c = UI.cls != null ? UI.cls : (seanceCls() || cls[0] || '');
@@ -359,7 +471,7 @@ function viewProfHome(){
       <button class="menu-btn" data-action="go" data-view="pRecup"><span class="ico">📥</span>Récupérer par QR</button>
       <button class="menu-btn" data-action="go" data-view="pRetours" ${nb ? '' : 'disabled'}><span class="ico">📲</span>Envoyer les retours</button>
       <button class="menu-btn" data-action="exportCsv" ${nb ? '' : 'disabled'}><span class="ico">📄</span>Export tableur</button>
-      <a class="menu-btn" href="${MOD.elobad.url}"><span class="ico">🏆</span>Matchs Elobad</a>
+      <button class="menu-btn hl" data-action="go" data-view="pClasses"><span class="ico">👥</span>Listes de classe</button>
       <button class="menu-btn" data-action="go" data-view="pReglages"><span class="ico">⚙️</span>Réglages</button></div>
     ${aCorr ? `<div class="card warn-card">✎ ${aCorr} situation${aCorr > 1 ? 's' : ''} à regarder.</div>` : ''}
     <div class="card"><h2>📋 Carnets de la classe</h2>
@@ -557,7 +669,11 @@ async function importTravaux(files){
 
 /* ---------------- Actions ---------------- */
 const ACT = {
-  go: el => go(el.dataset.view),
+  go: el => { if (TAB.cur !== 'carnet') showTab('carnet'); go(el.dataset.view); },
+  tab: el => showTab(el.dataset.k),
+  syncCls: el => { const c = el.dataset.c, L = (NUAGE().roster[c] || []).map(x => { const n = typeof x === 'string' ? x : x.n, w = n.split(' ');
+      return { n, nom:w[0], prenom:w.slice(1).join(' '), s:x.s || '' }; });
+    ecrireClasses({ [c]:L }); toast('✓ Liste envoyée à Elobad'); render(); },
   setRole: el => { if (el.dataset.r === 'prof') pinPad(() => { ROOT.role = 'prof'; UI.unlocked = true; sessionStorage.setItem(ROOT_KEY + '_prof', '1'); save(); go('home'); }); else { ROOT.role = 'eleve'; save(); go('home'); } },
   swRole: () => { if (isProf()) { UI.unlocked = false; sessionStorage.removeItem(ROOT_KEY + '_prof'); ROOT.role = 'eleve'; save(); go('home'); } else pinPad(() => { ROOT.role = 'prof'; UI.unlocked = true; sessionStorage.setItem(ROOT_KEY + '_prof', '1'); save(); go('home'); }); },
   pickCls: el => go('home', { cls:el.dataset.c }),
@@ -602,6 +718,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', async e => {
   const el = e.target;
   if (el.dataset.action === 'importTravaux' && el.files.length) { await importTravaux([...el.files]); el.value = ''; return; }
+  if (el.dataset.action === 'importClasse' && el.files[0]) { const f = el.files[0]; el.value = ''; await importClasse(f); return; }
   if (el.dataset.action !== 'restore' || !el.files[0]) return;
   try { const o = JSON.parse(await el.files[0].text());
     if (o.neps === 'carnet') { const n = mergeCarnets(o); toast(`✓ ${n} carnet${n > 1 ? 's' : ''}`); }
@@ -611,6 +728,7 @@ document.addEventListener('change', async e => {
 });
 /* retour depuis un module (bouton précédent) : on relit les données */
 addEventListener('pageshow', e => { if (e.persisted) render(); });
+/* un module modifie ses données dans son cadre : le carnet relit tout quand on revient dessus (showTab → render) */
 addEventListener('visibilitychange', () => { if (!document.hidden && ['home', 'carnet'].includes(UI.view)) { const t = $('#corr'); if (!t || document.activeElement !== t) render(); } });
 
 /* ---------------- Démarrage ---------------- */
