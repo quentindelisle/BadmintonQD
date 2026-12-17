@@ -24,6 +24,12 @@ Une seule appli : les onglets en haut (📒 Carnet · 🔍 Nuage de points · �
 5. **Je m'entraîne** : l'élève ouvre sa situation (corrigée) et coche chaque séance réalisée.
 6. **Mes progrès** : matchs Elobad + nouvelles observations ; tableau avant / après le choix du besoin (indicateur du besoin prioritaire en tête).
 
+## Une interface qui guide
+
+- En haut du carnet, un bandeau **👉 À faire maintenant** donne la prochaine étape et son bouton.
+- **🏠 À la maison** (accueil élève) : l'élève tape son nom, écrit sa situation dans BadSitu puis touche **✅ J'ai fini : retour à mon carnet**. La situation entre toute seule dans le carnet, il la rend en PDF sur Pronote. « 📂 Continuer avec mon PDF » reprend un travail déjà rendu.
+- **✅ Noter une séance** : réussite (4 niveaux), résultat (ex. 7 / 10), ce que l'élève a appris ; visible par l'enseignant dans la fiche et inclus dans le PDF.
+
 ## Où vivent les données (sans connexion, plusieurs tablettes)
 
 - **Matchs Elobad** : tablette de l'enseignant (mode prof).

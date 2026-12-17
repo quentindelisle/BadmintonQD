@@ -38,6 +38,15 @@
       if (inp && L.length) { var dl = document.createElement('datalist'); dl.id = 'bad-eleves';
         L.map(function(x){ return x.n || x; }).sort().forEach(function(n){ var o = document.createElement('option'); o.value = n; dl.appendChild(o); });
         document.body.appendChild(dl); inp.setAttribute('list', 'bad-eleves'); inp.setAttribute('autocomplete', 'off'); }
+      /* dans l'appli : un gros bouton pour revenir au carnet, la situation y entre toute seule */
+      if (window.parent !== window && typeof parent.finSituation === 'function') {
+        var fin = document.createElement('button'); fin.type = 'button'; fin.id = 'bad-fin'; fin.textContent = '✅ J\'ai fini : retour à mon carnet';
+        fin.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:99999;padding:12px 20px;border:0;border-radius:999px;background:#1F8D6B;color:#fff;font:800 17px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3);cursor:pointer';
+        fin.onclick = function(){ try { if (typeof saveState === 'function') saveState(); } catch(e){} parent.finSituation(); };
+        document.body.appendChild(fin);
+        /* BadSitu enregistre déjà à chaque changement ; on enregistre aussi avant de quitter l'onglet */
+        document.addEventListener('visibilitychange', function(){ try { if (typeof saveState === 'function') saveState(); } catch(e){} });
+      }
     }
     if (dir === 'elobad' && typeof DB !== 'undefined') {
       /* un seul import de groupe, dans l'appli : création de classe, import et suppression retirés d'Elobad */

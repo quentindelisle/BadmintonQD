@@ -48,7 +48,7 @@ const besoinFam = (C, id) => { const b = CFG.besoins.find(x => x.id === id); ret
 const besoinInd = id => { const b = CFG.besoins.find(x => x.id === id); return b && b.ind || null; };
 /* étape où en est l'élève (1 à 6) */
 function etape(C){
-  if (!C.prio || !C.ref) return obsOf(C).length ? 2 : 1;
+  if (!C.prio || !C.ref) return obsOf(C).length || C.skipObs ? 2 : 1;
   if (!C.sit) return 3;
   if (!C.prof || !C.prof.d) return 4;
   if (!C.real.length) return 5;
@@ -135,6 +135,7 @@ function openBadSitu(C, sit){
     s.ui = Object.assign({}, BS_UI, s.ui, { activeMode: k === 'posteFixe' ? 'pfCible' : k === 'multivolant' ? 'mvCible' : k === 'routine' ? 'frappe' : 'placement', isPlayingShots:false, playIndex:-1, pendingShotStart:null, selectedAnnotation:null, flashLabels:[] });
   }
   try { localStorage.setItem(MOD.badsitu.cle, JSON.stringify(s)); } catch(e){ toast('⚠️ Mémoire pleine'); return; }
+  if (!isProf()) { C.bsOpen = true; save(); }
   showTab('badsitu', true);
 }
 function sitCard(sit, title){
@@ -244,7 +245,15 @@ function viewRole(){
     <div class="home-grid two"><button class="home-btn prof" data-action="setRole" data-r="prof" aria-label="Tablette enseignant"><span class="ico">🧑‍🏫</span>Enseignant</button>
     <button class="home-btn saisie" data-action="setRole" data-r="eleve" aria-label="Tablette élève"><span class="ico">🧒</span>Élève</button></div></div>`;
 }
-const openPdfBtn = () => `<label class="btn keep-txt">📂 Ouvrir mon PDF<input type="file" accept=".pdf,application/pdf,.json,application/json" hidden data-action="importTravaux"></label>`;
+const openPdfBtn = (t = '📂 Ouvrir mon PDF') => `<label class="btn keep-txt">${t}<input type="file" accept=".pdf,application/pdf,.json,application/json" hidden data-action="importTravaux"></label>`;
+/* Journal des séances : date (C.real) + réussite, résultat, remarque (C.journal[date]) */
+const REUSSITE = [{ e:'😕', t:'Pas réussi' }, { e:'🙂', t:'À moitié' }, { e:'😀', t:'Réussi' }, { e:'🤩', t:'Très bien réussi' }];
+function journalHtml(C){
+  if (!C.real.length) return '';
+  const J = C.journal || {};
+  return `<div class="journal">${C.real.slice().reverse().map(d => { const e = J[d] || {}, R = REUSSITE[e.r];
+    return `<div class="jr"><span class="jr-d">${fdate(d)}</span>${R ? `<span class="jr-r" title="${R.t}">${R.e} ${R.t}</span>` : ''}${e.res ? `<span class="tag">${esc(e.res)}</span>` : ''}${e.t ? `<span class="jr-t">${esc(e.t)}</span>` : ''}</div>`; }).join('')}</div>`;
+}
 /* les 6 étapes du cycle, en frise */
 const ETAPES = [
   { ico:'🔍', nom:'Observer', mod:'nuage' }, { ico:'🧭', nom:'Mes besoins' }, { ico:'✏️', nom:'Ma situation', mod:'badsitu' },
@@ -259,12 +268,18 @@ function viewHomeEleve(){
   const cls = classes(), c = groupeActif();
   const list = c ? eleves(c) : [], recent = Object.values(ROOT.carnets).sort((a, b) => b.u - a.u).slice(0, 6);
   return `<div class="home home-l">${frise(0)}
-    <div class="card"><h2>📒 Qui es-tu ?</h2>
+    ${list.length || cls.length > 1 ? '' : '<!--'}<div class="card"><h2>🏫 En classe : touche ton nom</h2>
       ${cls.length > 1 ? `<div class="chips">${cls.map(x => `<button class="chip ${x === c ? 'on' : ''}" data-action="pickCls" data-c="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
       ${list.length ? `<div class="names">${list.map(n => { const C = carnet(c, n, false);
         return `<button class="name-btn ${C ? 'has' : ''}" data-action="openMe" data-c="${esc(c)}" data-n="${esc(n)}">${esc(n)}${C ? `<small>étape ${etape(C)}/6</small>` : ''}</button>`; }).join('')}</div>`
-        : `<p class="muted">La liste de la classe vient du nuage de points (liste importée ou reçue avec le QR de la séance).</p>`}
-      <div class="btn-row"><button class="btn" data-action="addMe" data-c="${esc(c)}">➕ Je ne suis pas dans la liste</button>${openPdfBtn()}</div></div>
+        : `<p class="muted">Pas d'élève dans ce groupe sur cette tablette.</p>`}
+      ${list.length ? `<div class="btn-row"><button class="btn keep-txt" data-action="addMe" data-c="${esc(c)}">➕ Je ne suis pas dans la liste</button></div>` : ''}</div>${list.length || cls.length > 1 ? '' : '-->'}
+    <div class="card maison"><h2>🏠 À la maison</h2>
+      <p>Tape ton nom pour ouvrir ton carnet, écrire ta situation dans BadSitu et la rendre sur Pronote. Ton prof la remet dans ta fiche.</p>
+      <div class="maison-row"><input id="m-nom" placeholder="Nom et prénom" value="" autocomplete="off" list="m-noms"><input id="m-cls" placeholder="Groupe ou classe" value="${esc(c)}" autocomplete="off">
+        <button class="btn primary keep-txt" data-action="maison">📒 Ouvrir mon carnet</button></div>
+      <datalist id="m-noms">${Object.values(ROOT.carnets).map(C => `<option value="${esc(C.n)}">`).join('')}</datalist>
+      <div class="btn-row">${openPdfBtn('📂 Continuer avec mon PDF')}</div><small class="muted">Ton PDF déjà rendu contient tout ton travail : ouvre-le pour le reprendre.</small></div>
     ${!list.length && recent.length ? `<div class="card"><h3>Carnets de la tablette</h3><div class="names">${recent.map(C => `<button class="name-btn has" data-action="openMe" data-c="${esc(C.c)}" data-n="${esc(C.n)}">${esc(C.n)}<small>étape ${etape(C)}/6</small></button>`).join('')}</div></div>` : ''}
     <div class="card"><h3>Les outils du cycle</h3>${modBtns()}</div></div>`;
 }
@@ -278,7 +293,34 @@ function stepCard(i, cur, body){
   const e = ETAPES[i - 1];
   return `<section class="step ${i < cur ? 'done' : i === cur ? 'now' : 'todo'}"><div class="step-h"><span class="stp-n">${i < cur ? '✓' : i}</span><span class="stp-i">${e.ico}</span><h2>${e.nom}</h2></div><div class="step-b">${body}</div></section>`;
 }
+function prochaine(C, cur){
+  const btn = (a, t, cls = 'primary') => `<button class="btn ${cls} keep-txt" ${a}>${t}</button>`;
+  const P = C.prof || {};
+  const L = {
+    1:['Fais-toi observer pendant un match avec le nuage de points.', btn('data-action="tab" data-k="nuage"', '🔍 Observer') + btn('data-action="skipObs"', '🧭 Choisir mes besoins', '')],
+    2:['Choisis tes besoins, puis l\'étoile ★ de ton besoin prioritaire.', btn('data-action="scrollStep" data-n="2"', '🧭 Mes besoins')],
+    3:C.sit ? (C.env ? ['Ta situation est rendue. Attends le retour de ton prof.', btn('data-action="go" data-view="receive"', '📷 Recevoir le retour', '')]
+        : ['Ta situation est prête : rends-la à ton prof.', btn('data-action="pdf"', '📄 Rendre sur Pronote (PDF)', 'orange') + btn('data-action="go" data-view="send"', '📤 Par QR en classe', '')])
+      : ['Écris dans BadSitu la situation qui corrige ton besoin.', btn('data-action="writeSit"', '✏️ Écrire ma situation')],
+    4:['Ta situation est rendue. Attends le retour de ton prof.', btn('data-action="go" data-view="receive"', '📷 Recevoir le retour', '') + btn('data-action="pdf"', '📄 Rendre à nouveau (PDF)', '')],
+    5:[`Fais ta situation${P.sitc ? ' (corrigée par ton prof)' : ''} et note ton résultat.`, btn('data-action="doSit"', '▶ Voir ma situation', '') + btn('data-action="realise"', '✅ Noter une séance', 'green')],
+    6:['Continue tes séances, joue des matchs et fais-toi observer pour voir tes progrès.', btn('data-action="realise"', '✅ Noter une séance', 'green') + btn('data-action="tab" data-k="nuage"', '🔍 Observer', '')],
+  }[(cur === 3 || cur === 4) && C.sit && !C.env ? 3 : cur];
+  return `<div class="next"><span class="next-ico">👉</span><div class="next-t"><small>À faire maintenant</small><b>${L[0]}</b></div><div class="btn-row">${L[1]}</div></div>`;
+}
+/* l'élève revient de BadSitu : sa situation entre toute seule dans le carnet */
+function autoJoin(C){
+  if (isProf() || !C.bsOpen) return;
+  const st = bsState(), s = bsCurrent();
+  if (bsVide(s) || !st || normName(st.meta && st.meta.studentName) !== normName(C.n)) return;
+  if (C.sit && JSON.stringify(s) === JSON.stringify(C.sit.data)) return;
+  C.sit = { data:JSON.parse(JSON.stringify(s)), d:new Date().toISOString() }; C.env = null; C.u = Date.now(); save();
+  setTimeout(() => toast('📎 Ta situation est enregistrée dans ton carnet'), 50);
+}
+/* bouton « J'ai fini » de BadSitu (pont.js) */
+window.finSituation = function(){ if (TAB.cur !== 'carnet') showTab('carnet'); const C = curCarnet(); if (C) { autoJoin(C); render(); setTimeout(() => { const r = $('.next'); if (r) r.scrollIntoView({ behavior:'smooth', block:'center' }); }, 80); } };
 function viewCarnet(C){
+  autoJoin(C);
   const cur = etape(C), O = obsOf(C), all = O.flatMap(o => o.sh), st = stats(all), sug = suggestions(st);
   /* 1 · diagnostic */
   const s1 = (O.length ? `<p>${O.length} observation${O.length > 1 ? 's' : ''} de ton jeu (dernière le ${fdate(O[O.length - 1].d)}).</p>${kpiRow(st)}
@@ -321,11 +363,11 @@ function viewCarnet(C){
   const s5 = !sitDo ? '<p class="muted">Ta situation apparaîtra ici.</p>'
     : `<p>Réalise ta situation avec ton partenaire${P.sitc ? ' (version corrigée)' : ''}.</p>
       <div class="btn-row"><button class="btn primary keep-txt" data-action="doSit">▶ Ouvrir ma situation dans BadSitu</button>
-        <button class="btn green keep-txt" data-action="realise">✅ Je l'ai réalisée aujourd'hui</button></div>
-      ${C.real.length ? `<p class="muted">Réalisée ${C.real.length} fois : ${C.real.map(fdate).join(', ')}</p>` : ''}`;
+        <button class="btn green keep-txt" data-action="realise">✅ Noter une séance</button></div>
+      ${journalHtml(C)}`;
   /* 6 · progrès */
   const s6 = progres(C, O) + eloBlock(C);
-  return `<div class="carnet">${frise(cur)}
+  return `<div class="carnet">${frise(cur)}${prochaine(C, cur)}
     ${stepCard(1, cur, s1)}${stepCard(2, cur, s2)}${stepCard(3, cur, s3)}${stepCard(4, cur, s4 + s4b)}${stepCard(5, cur, s5)}${stepCard(6, cur, s6)}
     <div class="btn-row center-row"><button class="btn keep-txt" data-action="go" data-view="home">👥 Changer d'élève</button>${openPdfBtn()}</div></div>`;
 }
@@ -361,7 +403,7 @@ function eloBlock(C){
 }
 
 /* ---------------- Élève : envoi au prof / retour du prof ---------------- */
-const packCarnet = C => Object.assign({ c:C.c, n:C.n, bes:C.bes, autres:C.autres, prio:C.prio, ref:C.ref, refPrio:C.refPrio, sit:C.sit, real:C.real, u:C.u, d:new Date().toISOString() },
+const packCarnet = C => Object.assign({ c:C.c, n:C.n, bes:C.bes, autres:C.autres, prio:C.prio, ref:C.ref, refPrio:C.refPrio, sit:C.sit, real:C.real, journal:C.journal || {}, u:C.u, d:new Date().toISOString() },
   !isProf() && C.prof && C.prof.d ? { pr:{ corr:C.prof.corr || '', sitc:C.prof.sitc || null, d:C.prof.d } } : {});
 async function afterSend(){
   const C = curCarnet(), area = $('#qr-area'); if (!C || !area) return;
@@ -377,7 +419,7 @@ function mergeRetours(p){
   let n = 0;
   p.list.forEach(r => { const C = carnet(r.c, r.n);
     /* le carnet arrive aussi sur les tablettes de la classe : l'élève le retrouve sur n'importe laquelle */
-    if (!C.sit || (r.u && r.u >= (C.u || 0))) Object.assign(C, { bes:r.bes || [], autres:r.autres || [], prio:r.prio || null, ref:r.ref || null, sit:r.sit || null, real:[...new Set((C.real || []).concat(r.real || []))].sort(), u:Math.max(C.u || 0, r.u || 0) });
+    if (!C.sit || (r.u && r.u >= (C.u || 0))) Object.assign(C, { bes:r.bes || [], autres:r.autres || [], prio:r.prio || null, ref:r.ref || null, sit:r.sit || null, real:[...new Set((C.real || []).concat(r.real || []))].sort(), journal:Object.assign({}, C.journal, r.journal), u:Math.max(C.u || 0, r.u || 0) });
     C.prof = { corr:r.corr || '', sitc:r.sitc || null, d:r.pd || r.d }; C.prog = r.prog || null; n++; });
   save(); return n;
 }
@@ -567,7 +609,7 @@ function viewProfCarnet(C){
       <div class="pert-row">${PERT.map(p => `<button class="pert-btn ${P.pert === p.v ? 'on' : ''}" style="--pc:${p.c}" data-action="setPert" data-v="${p.v}">${esc(p.nom)}</button>`).join('')}</div>
       <div class="btn-row"><button class="btn primary keep-txt" data-action="saveRetour">✓ Enregistrer mon retour</button>${P.d ? `<span class="muted">Enregistré le ${fdateH(P.d)}</span>` : ''}</div></div></section>
     <section class="step now"><div class="step-h"><span class="stp-i">📈</span><h2>Entraînement et progrès</h2></div><div class="step-b">
-      <p>${C.real.length ? `Situation réalisée ${C.real.length} fois : ${C.real.map(fdate).join(', ')}` : 'Situation pas encore réalisée.'}</p>${progres(C, O)}${eloBlock(C)}</div></section></div>`;
+      ${C.real.length ? `<p><b>Séances de l'élève</b></p>${journalHtml(C)}` : '<p>Situation pas encore réalisée.</p>'}${progres(C, O)}${eloBlock(C)}</div></section></div>`;
 }
 function viewRetours(){
   const L = Object.values(ROOT.carnets).filter(C => C.prof && C.prof.d);
@@ -592,7 +634,7 @@ function mergeEleve(p){
   let n = 0;
   p.list.forEach(r => { const C = carnet(r.c, r.n);
     if (!C.u || !r.u || r.u >= C.u || !C.sit) Object.assign(C, { bes:r.bes || [], autres:r.autres || [], prio:r.prio || null, ref:r.ref || null, refPrio:r.refPrio || r.prio || null, sit:r.sit || null, u:r.u || Date.now() });
-    C.real = [...new Set((C.real || []).concat(r.real || []))].sort();
+    C.real = [...new Set((C.real || []).concat(r.real || []))].sort(); C.journal = Object.assign({}, C.journal, r.journal);
     if (r.pr && (!C.prof || !C.prof.d || r.pr.d > C.prof.d)) C.prof = { corr:r.pr.corr || '', sitc:r.pr.sitc || null, d:r.pr.d };
     n++; });
   save(); return n;
@@ -614,7 +656,7 @@ function mergeCarnets(p){
   p.list.forEach(r => { const C = carnetProf(r.c, r.n);
     if (C.u && r.u && C.u > r.u && C.sit && !r.sit) return;
     const changed = JSON.stringify(C.sit) !== JSON.stringify(r.sit);
-    Object.assign(C, { bes:r.bes || [], autres:r.autres || [], prio:r.prio || null, ref:r.ref || null, refPrio:r.refPrio || r.prio || null, sit:r.sit || null, real:[...new Set((C.real || []).concat(r.real || []))].sort(), u:Date.now() });
+    Object.assign(C, { bes:r.bes || [], autres:r.autres || [], prio:r.prio || null, ref:r.ref || null, refPrio:r.refPrio || r.prio || null, sit:r.sit || null, real:[...new Set((C.real || []).concat(r.real || []))].sort(), journal:Object.assign({}, C.journal, r.journal), u:Date.now() });
     if (changed && C.prof && C.prof.d) C.prof.nouv = true; });
   save(); return p.list.length;
 }
@@ -703,7 +745,8 @@ async function rendrePDF(C){
   if (img) { const h = (W - 2 * M) * 840 / 1500; if (y + h > 282) { doc.addPage(); y = 20; }
     doc.addImage(img, 'JPEG', M, y, W - 2 * M, h); doc.setDrawColor(200, 210, 224); doc.setLineWidth(.3); doc.rect(M, y, W - 2 * M, h); y += h + 7; }
   bloc('But', s.goal); bloc('Dispositif et consignes', s.deviceText); bloc('Critère de réussite', s.success);
-  if (C.real.length) bloc('Séances réalisées', C.real.map(fdate).join(', '));
+  if (C.real.length) bloc('Mes séances', C.real.map(d => { const e = (C.journal || {})[d] || {}, Rr = REUSSITE[e.r];
+    return `- ${fdate(d)}${Rr ? ' : ' + Rr.t : ''}${e.res ? ' (' + e.res + ')' : ''}${e.t ? ' - ' + e.t : ''}`; }).join('\n'));
   if (P.corr) bloc('Corrections du professeur', P.corr);
   doc.setFontSize(9); doc.setTextColor(91, 100, 120);
   doc.setPage(1); doc.text(ascii('Fichier à rendre dans Pronote (Travail à faire). La situation complète est dans ce PDF : dans l\'appli Badminton, « Ouvrir mon PDF » la fait revivre dans BadSitu.'), M, 290, { maxWidth:W - 2 * M });
@@ -771,6 +814,8 @@ const ACT = {
   openMe: el => { const C = carnet(el.dataset.c, el.dataset.n); save(); go('carnet', { key:keyOf(C.c, C.n), edit:false }); },
   addMe: async el => { const n = await textBox('Ton nom et ton prénom', ''); if (!n) return;
     const c = el.dataset.c || (await textBox('Ta classe (ex. 2nde 4)', '')) || ''; const C = carnet(c.trim(), n); save(); go('carnet', { key:keyOf(C.c, C.n), edit:false }); },
+  maison: () => { const n = ($('#m-nom').value || '').trim(), c = ($('#m-cls').value || '').trim(); if (!n) return toast('Tape ton nom et ton prénom');
+    const ex = Object.values(ROOT.carnets).find(C => normName(C.n) === normName(n)), C = ex || carnet(c, n); save(); go('carnet', { key:keyOf(C.c, C.n), edit:false }); },
   openCarnet: el => { const C = carnet(el.dataset.c, el.dataset.n); save(); go('carnet', { key:keyOf(C.c, C.n) }); },
   tgNeed: (el, e) => { if (e.target.closest('[data-action="setPrio"]')) return; const C = curCarnet(), id = el.dataset.id, i = C.bes.indexOf(id);
     if (i >= 0) { C.bes.splice(i, 1); if (C.prio === id) C.prio = null; } else { C.bes.push(id); if (!C.prio) C.prio = id; }
@@ -787,10 +832,21 @@ const ACT = {
   sentOk: () => { const C = curCarnet(); C.env = new Date().toISOString(); save(); go('carnet'); },
   pdf: () => rendrePDF(curCarnet()),
   sendFile: async () => { const C = curCarnet(); await downloadJSON({ neps:'carnet', app:CFG.id, list:[packCarnet(C)] }, `carnet-${normName(C.n).replace(/ /g, '-')}.json`); },
-  doSit: () => { const C = curCarnet(); openBadSitu(C, (C.prof && C.prof.sitc) || C.sit.data); },
+  doSit: () => { const C = curCarnet(); openBadSitu(C, (C.prof && C.prof.sitc) || C.sit.data); C.bsOpen = false; save(); },   // revoir, pas réécrire
   realise: () => { const C = curCarnet(), today = new Date().toISOString().slice(0, 10);
-    if (C.real.some(d => d.slice(0, 10) === today)) return toast('Déjà cochée aujourd\'hui');
-    C.real.push(new Date().toISOString()); C.u = Date.now(); save(); render(); toast('✅ Bravo !'); },
+    const d0 = C.real.find(d => d.slice(0, 10) === today), e0 = (C.journal || {})[d0] || {};
+    let r = e0.r != null ? e0.r : null;
+    const m = modal(`<h2>✅ Ma séance du ${new Date().toLocaleDateString('fr-FR')}</h2>
+      <label class="lbl">Ma réussite</label><div class="pert-row">${REUSSITE.map((x, i) => `<button class="pert-btn ${r === i ? 'on' : ''}" style="--pc:#1F8D6B" data-r="${i}">${x.e} ${x.t}</button>`).join('')}</div>
+      <label class="lbl">Mon résultat <span class="muted">(ex. 7 / 10 dans la zone)</span></label><input id="j-res" class="big-input" style="width:100%" value="${esc(e0.res || '')}">
+      <label class="lbl">Ce que j'ai appris, ce que je dois améliorer</label><textarea id="j-t" rows="3">${esc(e0.t || '')}</textarea>
+      <div class="btn-row spread"><button class="btn ghost" data-x>Annuler</button><button class="btn green keep-txt" data-ok>✓ Enregistrer</button></div>`);
+    m.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { r = +b.dataset.r; m.querySelectorAll('[data-r]').forEach(x => x.classList.toggle('on', x === b)); });
+    m.querySelector('[data-x]').onclick = closeModal;
+    m.querySelector('[data-ok]').onclick = () => { const d = d0 || new Date().toISOString(); if (!d0) C.real.push(d);
+      C.journal = Object.assign({}, C.journal, { [d]:{ r, res:$('#j-res').value.trim(), t:$('#j-t').value.trim() } }); C.u = Date.now(); save(); closeModal(); render(); toast('✅ Séance notée, bravo !'); }; },
+  skipObs: () => { const C = curCarnet(); C.skipObs = true; save(); render(); setTimeout(() => ACT.scrollStep({ dataset:{ n:2 } }), 60); },
+  scrollStep: el => { const s = $$('.step')[+el.dataset.n - 1]; if (s) s.scrollIntoView({ behavior:'smooth', block:'start' }); },
   profOpenSit: () => { const C = curCarnet(); openBadSitu(C, (C.prof && C.prof.sitc) || C.sit.data); },
   profJoinSit: () => { const C = curCarnet(), s = bsCurrent(); C.prof = Object.assign({}, C.prof, { sitc:JSON.parse(JSON.stringify(s)) }); save(); render(); toast('📎 Version corrigée jointe'); },
   profDropSitc: () => { const C = curCarnet(); if (C.prof) delete C.prof.sitc; save(); render(); },

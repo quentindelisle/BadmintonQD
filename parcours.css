@@ -113,3 +113,19 @@ body.in-module #topbar,body.in-module main,body.in-module #signature,body.in-mod
 @media (max-width:700px){ #tabs .tab .tl{display:none} }
 #tabs .grp-pill{flex:none;align-self:center;border:2px solid #fff;background:rgba(255,255,255,.14);color:#fff;border-radius:999px;padding:4px 12px;font-size:14px;max-width:24vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tbl.suivi tr.grp-on{background:#F3F5FC}
+
+/* ---------- Interface facilitante : prochaine action, maison, journal ---------- */
+.next{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:0 0 14px;padding:14px 18px;border-radius:24px;background:#FFF6D6;border:3px solid #FFD000;box-shadow:0 4px 18px rgba(0,60,40,.10)}
+.next-ico{font-size:34px}
+.next-t{flex:1;min-width:220px;display:flex;flex-direction:column}
+.next-t small{font-weight:800;color:#B34000;text-transform:uppercase;font-size:12px;letter-spacing:.04em}
+.next-t b{font-size:19px;color:var(--ink)}
+.next .btn-row{margin-top:0}
+.card.maison{border:3px dashed #1F8D6B!important;background:#F6FBF8}
+.maison-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.maison-row input{flex:1;min-width:180px;min-height:52px;font-size:18px}
+.journal{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.jr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px 12px;border-radius:14px;background:#F6FBF8;border:1px solid #CFE3D8}
+.jr-d{font-weight:900;color:#1F8D6B}
+.jr-r{font-weight:800}
+.jr-t{flex-basis:100%;color:var(--grey);font-weight:600}
