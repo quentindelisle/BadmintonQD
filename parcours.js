@@ -279,15 +279,28 @@ function renderTabs(){
     + (g ? `<button class="grp-pill" data-action="grpPick" title="Groupe actif (toucher pour changer)">👥 <b>${esc(g)}</b></button>` : '');
   el.hidden = !ROOT.role;
 }
-function showTab(k, reload){
+function cadre(k){
+  let f = $(`#frames iframe[data-k="${k}"]`);
+  if (!f) { f = document.createElement('iframe'); f.dataset.k = k; f.allow = 'camera; fullscreen; clipboard-write'; f.title = MOD[k].nom; f.hidden = TAB.cur !== k;
+    f.addEventListener('load', () => $('#frames').classList.remove('charge')); f.src = MOD[k].url + 'index.html'; $('#frames').appendChild(f); TAB.stale[k] = false; }
+  return f;
+}
+/* les modules sont chargés en arrière-plan dès l'ouverture : passer de l'un à l'autre est immédiat */
+function precharger(){ Object.keys(MOD).filter(k => k !== 'elobad' || isProf()).forEach((k, i) => setTimeout(() => cadre(k), 600 + i * 900)); }
+function showTab(k, reload, sansHisto){
+  const avant = TAB.cur;
   TAB.cur = k; document.body.classList.toggle('in-module', k !== 'carnet');
-  $$('#frames iframe').forEach(f => f.hidden = f.dataset.k !== k);
   if (k !== 'carnet') {
-    let f = $(`#frames iframe[data-k="${k}"]`);
-    if (!f) { f = document.createElement('iframe'); f.dataset.k = k; f.allow = 'camera; fullscreen; clipboard-write'; f.title = MOD[k].nom; f.src = MOD[k].url + 'index.html'; $('#frames').appendChild(f); }
-    else if (reload || TAB.stale[k]) f.contentWindow.location.reload();
+    const neuf = !$(`#frames iframe[data-k="${k}"]`), f = cadre(k);
+    if (!neuf && (reload || TAB.stale[k])) {
+      /* nuage et Elobad se rafraîchissent sur place (pont.js) ; BadSitu se recharge (nouvelle situation à ouvrir) */
+      let doux = false; try { doux = !reload && typeof f.contentWindow.__bqdRafraichir === 'function' && f.contentWindow.__bqdRafraichir() !== false; } catch(e){}
+      if (!doux) { $('#frames').classList.add('charge'); setTimeout(() => $('#frames').classList.remove('charge'), 8000); f.contentWindow.location.reload(); }
+    } else if (neuf) $('#frames').classList.add('charge');
     TAB.stale[k] = false;
   } else render();
+  $$('#frames iframe').forEach(f => f.hidden = f.dataset.k !== k);
+  if (!sansHisto && avant !== k) histo();
   renderTabs();
 }
 const staleMod = (...ks) => ks.forEach(k => TAB.stale[k] = true);
@@ -303,10 +316,15 @@ function roleSwitch(){
   return `<button class="role-tg ${p ? 'is-prof' : 'is-el'}" data-action="swRole" aria-label="${p ? 'Passer en mode élève' : 'Passer en mode prof'}" title="${p ? 'Mode élève' : 'Mode prof'}"><span class="rt-a">${p ? '🧑‍🏫' : '🧒'}</span><span class="rt-arrow">➜</span><span class="rt-b">${p ? '🧒' : '🧑‍🏫'}</span></button>`;
 }
 function setTop(main, sub, right = ''){ $('#tb-main').textContent = main; $('#tb-sub').textContent = sub || ''; $('#tb-right').innerHTML = right + roleSwitch(); }
-function go(view, o = {}){ Object.assign(UI, o); UI.view = view;
+function go(view, o = {}, sansHisto){ const avant = UI.view + '|' + UI.key; Object.assign(UI, o); UI.view = view;
   /* le carnet ouvert est retenu : on y revient après être passé par BadSitu ou le nuage */
   const cur = view === 'carnet' ? UI.key : view === 'home' ? null : ROOT.cur; if (cur !== ROOT.cur) { ROOT.cur = cur; save(); }
-  render(); window.scrollTo(0, 0); }
+  render(); window.scrollTo(0, 0); if (!sansHisto && avant !== UI.view + '|' + UI.key) histo(); }
+/* bouton ou geste « retour » de la tablette : revient à l'écran précédent de l'appli au lieu de la quitter */
+const histo = () => { try { history.pushState({ v:UI.view, key:UI.key, tab:TAB.cur }, ''); } catch(e){} };
+addEventListener('popstate', e => { const st = e.state; if (!st || !ROOT.role) return; stopScan(); closeModal();
+  if (st.tab && st.tab !== TAB.cur) showTab(st.tab, false, true);
+  if (st.tab === 'carnet' || !st.tab) go(ROOT.carnets[st.key] || !['carnet', 'elo'].includes(st.v) ? st.v : 'home', { key:st.key }, true); });
 
 function render(){
   stopScan(); clearInterval(qrTimer);
@@ -398,7 +416,22 @@ function autoJoin(C){
   setTimeout(() => toast('📎 Ta situation est mise à jour dans ta fiche'), 50);
 }
 /* bouton « J'ai fini » de BadSitu (pont.js) */
-window.finSituation = function(){ const C = curCarnet(); if (C) autoJoin(C); UI.view = C ? 'carnet' : 'home'; if (TAB.cur !== 'carnet') showTab('carnet'); else render(); };
+/* « ✕ Annuler » dans BadSitu : rien n'entre dans la fiche, le brouillon d'une nouvelle situation est retiré de BadSitu */
+window.annulerSituation = function(){
+  const C = curCarnet(), st = bsState();
+  if (st && Array.isArray(st.situations)) { const i = st.currentSituationIndex || 0, s = st.situations[i];
+    if (s && s._bqd === 'new') { st.situations.splice(i, 1); if (!st.situations.length) st.situations.push(bsEmpty()); st.currentSituationIndex = Math.max(0, i - 1); }
+    else if (s && C && s._bqd && sitOf(C, s._bqd)) st.situations[i] = Object.assign(propre(sitOf(C, s._bqd).data), { _bqd:s._bqd });   // on remet la version enregistrée
+    try { ecrire(MOD.badsitu.cle, st); } catch(e){} }
+  if (C) { C.bsOpen = null; save(); }
+  staleMod('badsitu'); UI.view = C ? 'carnet' : 'home'; retourFiche(); toast('Situation abandonnée : rien n\'a changé dans ta fiche');
+};
+window.finSituation = function(){ const C = curCarnet(); if (C) autoJoin(C); UI.view = C ? 'carnet' : 'home'; retourFiche(); };
+/* retour du module vers la fiche : on dépile l'historique (le geste « retour » ne renvoie pas dans BadSitu) */
+function retourFiche(){
+  if (TAB.cur !== 'carnet' && history.state && history.state.tab === TAB.cur) history.back();
+  else if (TAB.cur !== 'carnet') showTab('carnet'); else render();
+}
 function sitBloc(C, S, prof){
   const P = S.prof || {};
   const etat = !P.d ? (S.env ? `📤 rendue le ${fdate(S.env)}${prof ? ' · à corriger' : ' · le prof va la regarder'}` : prof ? '✎ à corriger' : '✎ pas encore rendue')
@@ -408,7 +441,7 @@ function sitBloc(C, S, prof){
   let h = `<div class="sit-bloc ${!P.d || P.nouv ? 'todo' : ''}">${sitCard(S.data, `${fdate(S.d)} · ${etat}${p ? ` · <span class="pert-badge" style="background:${p.c}">${esc(p.nom)}</span>` : ''}`)}`;
   if (!prof) {
     h += (P.d ? `<div class="corr"><b>🧑‍🏫 Retour du prof :</b><br>${P.corr ? esc(P.corr).replace(/\n/g, '<br>') : 'Situation validée, à toi de jouer !'}</div>` : '')
-      + `<div class="btn-row">${b('openSit', '▶ Ouvrir dans BadSitu', 'primary')}${P.sitc ? b('openSitc', '👁 Version corrigée par le prof') : ''}${b('pdf', '📄 Rendre sur Pronote (PDF)', 'orange')}${b('send', '📤 Par QR')}${b('realise', '✅ Noter une séance', 'green')}</div>${journalHtml(S)}`;
+      + `<div class="btn-row">${b('openSit', '▶ Ouvrir dans BadSitu', 'primary')}${b('delSit', '🗑 Supprimer', 'red')}${P.sitc ? b('openSitc', '👁 Version corrigée par le prof') : ''}${b('pdf', '📄 Rendre sur Pronote (PDF)', 'orange')}${b('send', '📤 Par QR')}${b('realise', '✅ Noter une séance', 'green')}</div>${journalHtml(S)}`;
   } else {
     const bsc = bsCurrent(), joint = bsc && bsc._bqd === S.id && !bsVide(bsc) && !memeSit(bsc, S.data) && !memeSit(bsc, P.sitc);
     h += `<div class="btn-row">${b('profOpenSit', '👁 Voir / corriger dans BadSitu', 'primary')}${b('delSit', '🗑 Supprimer', 'red')}${joint ? b('profJoinSit', `📎 Joindre ma version corrigée`) : ''}${P.sitc ? b('profDropSitc', '✕ Retirer la version corrigée') : ''}</div>
@@ -508,7 +541,7 @@ function needsModal(C){
 
 /* ---------------- Élève : envoi au prof / réception ---------------- */
 /* la note de pertinence n'est jamais dans un paquet : seuls corrections, version corrigée et date du retour voyagent */
-const packCarnet = C => ({ c:C.c, n:C.n, bes:C.bes, depasses:C.depasses || [], autres:C.autres, prio:C.prio, ref:C.ref, refPrio:C.refPrio, bu:C.bu || 0, u:C.u, d:new Date().toISOString(),
+const packCarnet = C => ({ c:C.c, n:C.n, bes:C.bes, depasses:C.depasses || [], supp:C.sitSupp || [], autres:C.autres, prio:C.prio, ref:C.ref, refPrio:C.refPrio, bu:C.bu || 0, u:C.u, d:new Date().toISOString(),
   sits:(C.sits || []).map(S => Object.assign({ id:S.id, data:S.data, d:S.d, u:S.u || 0, env:S.env || null, real:S.real || [], journal:S.journal || {} },
     S.prof && S.prof.d ? { pr:{ corr:S.prof.corr || '', sitc:S.prof.sitc || null, d:S.prof.d } } : {})) });
 /* situations d'un paquet (les paquets d'avant la v2.0 n'en ont qu'une) */
@@ -522,7 +555,10 @@ function sitsDe(r){
 function mergeInto(C, r, cote){
   migre(C);
   if ((r.bu || r.u || 0) >= (C.bu || 0) && ((r.bes || []).length || (r.depasses || []).length || r.bu)) Object.assign(C, { bes:r.bes, depasses:r.depasses || C.depasses || [], autres:r.autres || [], prio:r.prio || null, ref:r.ref || null, refPrio:r.refPrio || r.prio || null, bu:r.bu || r.u || 0 });
-  const supp = new Set(ROOT.sitSupp || []);
+  /* situations annulées par l'élève : retirées aussi chez le prof */
+  if ((r.supp || []).length) { C.sits = C.sits.filter(S => !r.supp.includes(S.id)); C.sitSupp = [...new Set((C.sitSupp || []).concat(r.supp))];
+    if (cote === 'prof') ROOT.sitSupp = [...new Set((ROOT.sitSupp || []).concat(r.supp))]; }
+  const supp = new Set((ROOT.sitSupp || []).concat(C.sitSupp || []));
   sitsDe(r).forEach(x => {
     if (supp.has(x.id)) return;
     let S = sitOf(C, x.id);
@@ -1021,7 +1057,7 @@ const ACT = {
   syncCls: el => { const c = el.dataset.c, L = (NUAGE().roster[c] || []).map(x => { const n = typeof x === 'string' ? x : x.n, p = nomPrenom(n);
       return { n, nom:p.nom, prenom:p.prenom, s:x.s || '' }; });
     ecrireClasses({ [c]:L }); toast('✓ Liste envoyée à Elobad'); render(); },
-  setRole: el => { if (el.dataset.r === 'prof') pinPad(() => { ROOT.role = 'prof'; UI.unlocked = true; sessionStorage.setItem(ROOT_KEY + '_prof', '1'); save(); staleMod('nuage', 'elobad'); go('home'); }); else { ROOT.role = 'eleve'; save(); go('home'); } },
+  setRole: el => { setTimeout(precharger, 500); if (el.dataset.r === 'prof') pinPad(() => { ROOT.role = 'prof'; UI.unlocked = true; sessionStorage.setItem(ROOT_KEY + '_prof', '1'); save(); staleMod('nuage', 'elobad'); go('home'); }); else { ROOT.role = 'eleve'; save(); go('home'); } },
   swRole: () => { if (isProf()) { UI.unlocked = false; sessionStorage.removeItem(ROOT_KEY + '_prof'); ROOT.role = 'eleve'; save(); staleMod('nuage', 'elobad'); go('home'); } else pinPad(() => { ROOT.role = 'prof'; UI.unlocked = true; sessionStorage.setItem(ROOT_KEY + '_prof', '1'); save(); staleMod('nuage', 'elobad'); go('home'); }); },
   pickCls: el => { setGroupe(el.dataset.c); go(UI.view === 'pClasses' ? 'pClasses' : 'home'); },
   openMe: el => { const C = carnet(el.dataset.c, el.dataset.n); save(); go('carnet', { key:keyOf(C.c, C.n) }); },
@@ -1037,6 +1073,8 @@ const ACT = {
     localStorage.removeItem(MOD.badsitu.cle); staleMod('badsitu'); render(); toast('✓ BadSitu vidé'); },
   saveBs: () => { autoJoin(curCarnet()); render(); },
   delSit: async el => { const C = curCarnet(), S = sitOf(C, el.dataset.id); if (!S) return;
+    if (!isProf()) { if (!(await confirmBox('🗑 Supprimer ma situation', `« ${esc(S.data.title || 'Situation sans titre')} » sera retirée de ta fiche${S.env ? ' (et de la fiche du prof au prochain envoi)' : ''}.`, 'Supprimer', true))) return;
+      C.sits = C.sits.filter(x => x !== S); C.sitSupp = [...new Set((C.sitSupp || []).concat(S.id))]; if (C.bsOpen === S.id) C.bsOpen = null; C.u = Date.now(); save(); render(); return toast('🗑 Situation supprimée'); }
     if (!(await confirmBox('🗑 Supprimer la situation', `« ${esc(S.data.title || 'Situation sans titre')} » de ${esc(C.n)}, avec tes corrections et ta note. Elle ne reviendra pas si l'élève renvoie son PDF, et disparaîtra des tablettes avec 📲 l'état du cycle.`, 'Supprimer', true))) return;
     C.sits = C.sits.filter(x => x !== S); ROOT.sitSupp = [...new Set((ROOT.sitSupp || []).concat(S.id))]; save(); render(); toast('🗑 Situation supprimée'); },
   delFiche: async () => { const C = curCarnet(); if (!C) return;
@@ -1060,7 +1098,7 @@ const ACT = {
     if (nu.obs) delete nu.obs[id]; if (nu.panes) Object.keys(nu.panes).forEach(k => { if (nu.panes[k] === id) nu.panes[k] = null; });
     ecrire(MOD.nuage.cle, nu); ROOT.obsSupp = [...new Set((ROOT.obsSupp || []).concat(id))]; save(); staleMod('nuage'); render(); toast('🗑 Observation supprimée'); },
   /* nuage de points avec le nom de l'élève déjà rempli (pont.js) ; l'observateur choisit le sien */
-  observer: () => { const C = curCarnet(); if (C) sessionStorage.setItem('bqd_joueur', JSON.stringify({ n:C.n, c:C.c, t:Date.now() })); showTab('nuage', true); },
+  observer: () => { const C = curCarnet(); if (C) sessionStorage.setItem('bqd_joueur', JSON.stringify({ n:C.n, c:C.c, t:Date.now() })); staleMod('nuage'); showTab('nuage'); },
   newSit: () => { const C = curCarnet(); openBadSitu(C, bsEmpty(), isProf() ? null : 'new'); },
   openSit: el => { const C = curCarnet(), S = sitOf(C, el.dataset.id); if (S) openBadSitu(C, S.data, S.id); },
   openSitc: el => { const C = curCarnet(), S = sitOf(C, el.dataset.id); if (S && S.prof && S.prof.sitc) openBadSitu(C, S.prof.sitc, null); },
@@ -1130,4 +1168,6 @@ $('#app-version').textContent = 'v' + APP_VERSION;
 UI.unlocked = ROOT.role === 'prof' && sessionStorage.getItem(ROOT_KEY + '_prof') === '1';
 if (UI.key && ROOT.carnets[UI.key] && ROOT.role) UI.view = 'carnet';
 render();
+try { history.replaceState({ v:UI.view, key:UI.key, tab:'carnet' }, ''); } catch(e){}
+if (ROOT.role) precharger();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

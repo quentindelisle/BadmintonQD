@@ -11,7 +11,7 @@
   var HUB = 'neps_app_badminton-cycle-r4m8';
   var hub = {}; try { hub = JSON.parse(localStorage.getItem(HUB) || '{}') || {}; } catch(e){}
   var pin = String(hub.pin || '0000');
-  var prof = hub.role === 'prof' && sessionStorage.getItem(HUB + '_prof') === '1';
+  var prof = hub.role === 'prof' && sessionStorage.getItem(HUB + '_prof') === '1'; window.__bqdProf = prof;
   var dir = location.pathname.replace(/\/[^\/]*$/, '').split('/').pop();
   try {
     var groupe = hub.groupe || '';
@@ -62,6 +62,11 @@
         fin.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:99999;padding:12px 20px;border:0;border-radius:999px;background:#1F8D6B;color:#fff;font:800 17px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3);cursor:pointer';
         fin.onclick = function(){ try { if (typeof saveState === 'function') saveState(); } catch(e){} parent.finSituation(); };
         document.body.appendChild(fin);
+        if (!prof && typeof parent.annulerSituation === 'function') {
+          var an = document.createElement('button'); an.type = 'button'; an.id = 'bad-annuler'; an.textContent = '✕ Annuler';
+          an.style.cssText = 'position:fixed;right:14px;bottom:72px;z-index:99999;padding:10px 18px;border:2px solid #CE0500;border-radius:999px;background:#fff;color:#CE0500;font:800 15px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.2);cursor:pointer';
+          an.onclick = function(){ if (confirm('Abandonner cette situation ? Rien ne sera enregistré dans ta fiche.')) parent.annulerSituation(); };
+          document.body.appendChild(an); }
         /* BadSitu enregistre déjà à chaque changement ; on enregistre aussi avant de quitter l'onglet */
         document.addEventListener('visibilitychange', function(){ try { if (typeof saveState === 'function') saveState(); } catch(e){} });
       }
@@ -76,13 +81,18 @@
       if (groupe) { var k = Object.keys(DB.classes || {}).filter(function(id){ return String(DB.classes[id].name).trim().toLowerCase() === groupe.trim().toLowerCase(); })[0];
         if (k && DB.activeClassId !== k) { DB.activeClassId = k; saveDB(); if (typeof goView === 'function') goView(STATE.view || 'home'); } }
       if (DB.adminPassword !== pin) { DB.adminPassword = pin; saveDB(); }
-      if (typeof renderAdmin === 'function') {
+      if (typeof renderAdmin === 'function' && !renderAdmin.__bqd) {
         var r = renderAdmin;
-        renderAdmin = function(){ if (prof) STATE.adminUnlocked = true; return r.apply(this, arguments); };
+        renderAdmin = function(){ if (window.__bqdProf) STATE.adminUnlocked = true; return r.apply(this, arguments); }; renderAdmin.__bqd = true;
         if (prof && STATE.view === 'admin') renderAdmin();
       }
     }
   } catch(e){ console.warn('Badminton : pont avec le module impossible', e); }
   };
   if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', run); else run();
+  /* l'appli demande un rafraîchissement (groupe, code, élève à observer…) : relecture des données sur place, sans recharger la page */
+  var hubProf = function(){ var h = {}; try { h = JSON.parse(localStorage.getItem('neps_app_badminton-cycle-r4m8') || '{}') || {}; } catch(e){} return h.role === 'prof' && sessionStorage.getItem('neps_app_badminton-cycle-r4m8_prof') === '1'; };
+  var dir0 = location.pathname.replace(/\/[^\/]*$/, '').split('/').pop();
+  if (dir0 === 'nuage') window.__bqdRafraichir = function(){ try { closeModal(); loadRoot(); if (!hubProf()) UI.unlocked = false; render(); run(); return true; } catch(e){ return false; } };
+  if (dir0 === 'elobad') window.__bqdRafraichir = function(){ try { DB = loadDB(); if (!hubProf()) STATE.adminUnlocked = false; run(); goView(STATE.view || 'home'); return true; } catch(e){ return false; } };
 })();
