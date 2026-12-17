@@ -23,7 +23,40 @@ function loadRoot(){
   ROOT.noms = ROOT.noms || {};
   Object.values(ROOT.carnets).forEach(migre);
 }
-function save(){ try { localStorage.setItem(ROOT_KEY, JSON.stringify(ROOT)); } catch(e){ toast('⚠️ Mémoire pleine'); } }
+function save(){ try { ecrire(ROOT_KEY, ROOT); } catch(e){ toast(e.message, 6000); } }
+/* ---------------- Mémoire de la tablette ----------------
+   Tout (appli, nuage, BadSitu, Elobad) partage la même mémoire du navigateur (environ 5 Mo sur iPad).
+   Écriture sûre : si la mémoire est pleine, on fait le ménage sans rien perdre d'utile, puis on réessaie. */
+const pleine = e => e && (e.name === 'QuotaExceededError' || e.code === 22 || /quota/i.test(e.message || ''));
+function memoire(){ const L = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); L.push([k, (localStorage.getItem(k) || '').length]); } return L.sort((a, b) => b[1] - a[1]); }
+const ko = n => n > 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' Mo' : Math.max(1, Math.round(n / 1e3)) + ' ko';
+const NOMS_CLES = () => ({ [ROOT_KEY]:'Fiches (appli)', [MOD.nuage.cle]:'Nuage de points', [MOD.badsitu.cle]:'BadSitu (situations en cours)', [MOD.badsitu.banque]:'BadSitu (mes situations)', [MOD.elobad.cle]:'Elobad' });
+function menage(){
+  let gain = 0; const avant = memoire().reduce((t, x) => t + x[1], 0);
+  /* BadSitu : situations vides ou en double (chaque ouverture depuis une fiche en ajoute une) */
+  const bs = readLS(MOD.badsitu.cle);
+  if (bs && Array.isArray(bs.situations)) { const cur = bs.situations[bs.currentSituationIndex || 0], vus = new Set();
+    bs.situations = bs.situations.filter(x => { if (x === cur) return true; if (bsVide(x)) return false; const k = JSON.stringify(propre(x)); if (vus.has(k)) return false; vus.add(k); return true; });
+    bs.currentSituationIndex = Math.max(0, bs.situations.indexOf(cur)); bs.ui = Object.assign({}, bs.ui, { flashLabels:[] });
+    try { localStorage.setItem(MOD.badsitu.cle, JSON.stringify(bs)); } catch(e){} }
+  /* nuage : observations vides, observations supprimées */
+  const nu = readLS(MOD.nuage.cle);
+  if (nu && nu.obs) { const open = new Set(Object.values(nu.panes || {})), supp = new Set(ROOT.obsSupp || []);
+    Object.keys(nu.obs).forEach(id => { const o = nu.obs[id]; if (supp.has(id) || (!open.has(id) && !(o.sh || []).length)) delete nu.obs[id]; });
+    try { localStorage.setItem(MOD.nuage.cle, JSON.stringify(nu)); } catch(e){} }
+  /* fiches : fiches vides (élève sans besoin ni situation) */
+  Object.keys(ROOT.carnets).forEach(k => { const C = ROOT.carnets[k]; if (!C.sits.length && !C.bes.length && !(C.depasses || []).length) delete ROOT.carnets[k]; });
+  try { localStorage.setItem(ROOT_KEY, JSON.stringify(ROOT)); } catch(e){}
+  gain = avant - memoire().reduce((t, x) => t + x[1], 0); return gain;
+}
+function ecrire(k, v){
+  const txt = typeof v === 'string' ? v : JSON.stringify(v);
+  try { localStorage.setItem(k, txt); return; } catch(e){ if (!pleine(e)) throw e; }
+  menage();
+  try { localStorage.setItem(k, txt); return; } catch(e){
+    if (!pleine(e)) throw e;
+    const N = NOMS_CLES(); throw new Error('⚠️ Mémoire de la tablette pleine (' + memoire().slice(0, 4).map(([c, n]) => (N[c] || c) + ' ' + ko(n)).join(' · ') + '). Fais une sauvegarde puis vide ce qui prend le plus de place (⚙️ Réglages → Mémoire).'); }
+}
 const readLS = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch(e){ return null; } };
 const UI = { view:'home', unlocked:false, key:null, sit:null };
 const isProf = () => ROOT.role === 'prof' && UI.unlocked;
@@ -180,7 +213,7 @@ function openBadSitu(C, sit, quoi){
     const k = copy.workKey;
     s.ui = Object.assign({}, BS_UI, s.ui, { activeMode: k === 'posteFixe' ? 'pfCible' : k === 'multivolant' ? 'mvCible' : k === 'routine' ? 'frappe' : 'placement', isPlayingShots:false, playIndex:-1, pendingShotStart:null, selectedAnnotation:null, flashLabels:[] });
   }
-  try { localStorage.setItem(MOD.badsitu.cle, JSON.stringify(s)); } catch(e){ toast('⚠️ Mémoire pleine'); return; }
+  try { ecrire(MOD.badsitu.cle, s); } catch(e){ toast(e.message, 6000); return; }
   if (C && !isProf()) { C.bsOpen = quoi || null; save(); }
   showTab('badsitu', true);
 }
@@ -510,7 +543,8 @@ async function afterSend(){
 }
 function afterReceive(){
   startScan($('#scan-area'), ['E', 'V'], async p => {
-    if (p && p.t === 'E') { const n = recevoirEtat(p); toast(n >= 0 ? `✓ État du cycle reçu · groupe « ${p.g} »` : 'QR d\'une autre appli', 4000); }
+    if (p && p.t === 'E') { let n; try { n = recevoirEtat(p); } catch(e){ toast(e.message, 9000); console.warn(e); go('home'); return 'stop'; }
+      toast(n >= 0 ? `✓ État du cycle reçu · groupe « ${p.g} »` : 'QR d\'une autre appli', 4000); }
     else { const n = mergeRetours(p); toast(n ? `✓ ${n} retour${n > 1 ? 's' : ''} du prof` : 'Aucune fiche de cette tablette dans ce QR'); }
     go(curCarnet() ? 'carnet' : 'home'); return 'stop'; });
 }
@@ -530,14 +564,14 @@ function recevoirEtat(p){
   ROOT.obsSupp = [...new Set((ROOT.obsSupp || []).concat(p.supp || []))]; ROOT.obsSupp.forEach(id => delete nu.obs[id]);
   (p.obs || []).forEach(a => { const o = unpackObs(a), cur = nu.obs[o.id]; if (ROOT.obsSupp.includes(o.id)) return; if (!cur || (o.u || 0) > (cur.u || 0)) nu.obs[o.id] = Object.assign(o, { s:cur ? cur.s || Date.now() : Date.now() }); });
   nu.seance = Object.assign({}, nu.seance || {}, { c:g, at:Date.now() });
-  localStorage.setItem(MOD.nuage.cle, JSON.stringify(nu));
+  ecrire(MOD.nuage.cle, nu);
   if (p.elo && p.elo.cls) {
     const db = Object.assign({ classes:{}, matches:[], masteryAwards:[], activeClassId:null, adminPassword:ROOT.pin || '0000' }, readLS(MOD.elobad.cle) || {});
     /* la classe du prof remplace celle de la tablette (c'est le prof qui joue les matchs) */
     Object.values(db.classes).filter(k => k.id === p.elo.cls.id || normName(k.name) === normName(g)).forEach(k => { delete db.classes[k.id];
       db.matches = (db.matches || []).filter(m => m.classId !== k.id); db.masteryAwards = (db.masteryAwards || []).filter(a => a.classId !== k.id); });
     db.classes[p.elo.cls.id] = p.elo.cls; db.matches = (db.matches || []).concat(p.elo.m || []); db.masteryAwards = (db.masteryAwards || []).concat(p.elo.aw || []);
-    db.activeClassId = p.elo.cls.id; localStorage.setItem(MOD.elobad.cle, JSON.stringify(db));
+    db.activeClassId = p.elo.cls.id; ecrire(MOD.elobad.cle, db);
   }
   ROOT.sitSupp = [...new Set((ROOT.sitSupp || []).concat(p.sitSupp || []))];
   Object.values(ROOT.carnets).forEach(C => { C.sits = (C.sits || []).filter(S => !ROOT.sitSupp.includes(S.id)); });
@@ -597,7 +631,7 @@ function ecrireClasses(by){
       ec.students.push({ id:uid('s'), nom:x.nom, prenom:x.prenom, elo:100, mj:0, v:0, d:0, pf:0, pa:0, masteryElo:0, leaderWinStreak:0 }); });
     if (!elo.activeClassId) elo.activeClassId = ec.id;
   });
-  localStorage.setItem(MOD.nuage.cle, JSON.stringify(nu)); localStorage.setItem(MOD.elobad.cle, JSON.stringify(elo));
+  ecrire(MOD.nuage.cle, nu); ecrire(MOD.elobad.cle, elo);
   save(); staleMod('nuage', 'elobad'); return nb;
 }
 /* ---------------- Résultats Elobad d'un autre appareil (sauvegarde JSON d'Elobad) ----------------
@@ -647,11 +681,11 @@ async function importEloResultats(f, groupe){
   if (S.settings && Array.isArray(S.settings.masteries)) { tgt.settings = tgt.settings || JSON.parse(JSON.stringify(S.settings)); tgt.settings.masteries = tgt.settings.masteries || [];
     S.settings.masteries.forEach(m => { if (!tgt.settings.masteries.some(x => x.id === m.id)) tgt.settings.masteries.push(m); }); }
   if (!elo.activeClassId) elo.activeClassId = tgt.id;
-  localStorage.setItem(MOD.elobad.cle, JSON.stringify(elo)); staleMod('elobad');
+  ecrire(MOD.elobad.cle, elo); staleMod('elobad');
   /* élèves qui n'étaient pas dans le groupe : ajoutés aussi à la liste (carnet, nuage) */
   if (nouveaux.length) { const nu = readLS(MOD.nuage.cle) || {}; nu.roster = nu.roster || {}; const L = nu.roster[groupe] = nu.roster[groupe] || [];
     nouveaux.forEach(n => { if (!L.some(x => normName(x.n || x) === normName(n))) L.push({ n, s:'' }); }); L.sort((a, b) => String(a.n || a).localeCompare(String(b.n || b), 'fr'));
-    localStorage.setItem(MOD.nuage.cle, JSON.stringify(nu)); staleMod('nuage'); }
+    ecrire(MOD.nuage.cle, nu); staleMod('nuage'); }
   toast(`✓ ${newM.length} match${newM.length > 1 ? 's' : ''} importé${newM.length > 1 ? 's' : ''} dans « ${groupe} »${ajout ? ` · ${ajout} élève${ajout > 1 ? 's' : ''} ajouté${ajout > 1 ? 's' : ''}` : ''}`, 4500);
   render(); return true;
 }
@@ -830,6 +864,11 @@ function viewReglages(){
     <div class="card"><h2>ℹ️ Versions</h2><table class="tbl suivi"><tbody><tr><td><b>Badminton</b> (l'appli)</td><td>v${esc(APP_VERSION)}</td><td></td></tr>
       ${Object.entries(MOD).map(([k, M]) => { const V = (window.MODULES_VERSIONS || {})[k] || {};
         return `<tr><td>${M.ico} ${esc(M.nom)}</td><td>${V.version ? 'v' + esc(V.version) : '<span class="muted">pas de numéro</span>'}</td><td class="muted">${V.date ? 'copie du ' + esc(V.date.split('-').reverse().join('/')) + ' · ' + esc(V.commit) : ''}</td></tr>`; }).join('')}</tbody></table></div>
+    <div class="card"><h2>💽 Mémoire de la tablette</h2><p>L'appli et ses modules partagent la mémoire du navigateur (environ 5 Mo sur iPad).</p>
+      <table class="tbl suivi"><tbody>${(() => { const N = NOMS_CLES(), L = memoire(), T = L.reduce((t, x) => t + x[1], 0);
+        return L.map(([k, n]) => `<tr><td>${esc(N[k] || k)}</td><td>${ko(n)}</td></tr>`).join('') + `<tr><td><b>Total</b></td><td><b>${ko(T)}</b></td></tr>`; })()}</tbody></table>
+      <div class="btn-row"><button class="btn keep-txt" data-action="menage">🧹 Faire de la place</button><button class="btn keep-txt" data-action="videBs">🗑 Vider les situations en cours de BadSitu</button></div>
+      <small class="muted">« Faire de la place » retire seulement ce qui est vide ou en double. Les situations des élèves restent dans leurs fiches.</small></div>
     <div class="card"><h2>🔄 Mise à jour</h2><p>L'appli se met à jour toute seule quand la tablette est connectée. Si une ancienne version reste affichée, ce bouton vide la mémoire cache (les données des élèves sont gardées) et recharge la dernière version.</p>
       <div class="btn-row"><button class="btn keep-txt" data-action="forceMaj">🔄 Forcer la mise à jour</button></div></div>
     <div class="card"><h2>🗑 Fiches</h2><div class="btn-row"><button class="btn red keep-txt" data-action="wipe">🗑 Effacer toutes les fiches de la tablette</button></div></div>`;
@@ -955,7 +994,7 @@ const ACT = {
     const nu = readLS(MOD.nuage.cle) || {}; if (nu.roster && nu.roster[c]) { const L = (nu.roster[n] || []).concat(nu.roster[c]);
       nu.roster[n] = L.filter((x, i) => L.findIndex(y => normName(y.n || y) === normName(x.n || x)) === i).sort((a, b) => String(a.n || a).localeCompare(String(b.n || b), 'fr')); delete nu.roster[c]; }
     if (nu.seance && nu.seance.c === c) nu.seance.c = n;
-    Object.values(nu.obs || {}).forEach(o => { if (o.c === c) o.c = n; }); localStorage.setItem(MOD.nuage.cle, JSON.stringify(nu));
+    Object.values(nu.obs || {}).forEach(o => { if (o.c === c) o.c = n; }); ecrire(MOD.nuage.cle, nu);
     const elo = readLS(MOD.elobad.cle); if (elo && elo.classes) {
       const tgt = Object.values(elo.classes).find(k => normName(k.name) === normName(n));
       Object.values(elo.classes).filter(k => normName(k.name) === normName(c)).forEach(k => {
@@ -963,12 +1002,12 @@ const ACT = {
         k.students.forEach(st => { if (!tgt.students.some(x => normName(x.nom + ' ' + x.prenom) === normName(st.nom + ' ' + st.prenom))) tgt.students.push(st); });
         (elo.matches || []).forEach(m => { if (m.classId === k.id) m.classId = tgt.id; }); (elo.masteryAwards || []).forEach(m => { if (m.classId === k.id) m.classId = tgt.id; });
         if (elo.activeClassId === k.id) elo.activeClassId = tgt.id; delete elo.classes[k.id]; });
-      localStorage.setItem(MOD.elobad.cle, JSON.stringify(elo)); }
+      ecrire(MOD.elobad.cle, elo); }
     Object.keys(ROOT.carnets).forEach(k => { const C = ROOT.carnets[k]; if (C.c === c) { delete ROOT.carnets[k]; C.c = n; const k2 = keyOf(n, C.n); if (!ROOT.carnets[k2] || (ROOT.carnets[k2].u || 0) < (C.u || 0)) ROOT.carnets[k2] = C; } });
     save(); staleMod('nuage', 'elobad'); setGroupe(n); render(); toast('✓ Groupe renommé partout'); },
   delCls: async el => { const c = el.dataset.c;
     if (!(await confirmBox('Supprimer le groupe', `Retirer la liste « ${esc(c)} » du nuage de points ? Les observations, fiches et le classement Elobad sont gardés.`, 'Supprimer', true))) return;
-    const nu = readLS(MOD.nuage.cle) || {}; if (nu.roster) delete nu.roster[c]; localStorage.setItem(MOD.nuage.cle, JSON.stringify(nu)); staleMod('nuage'); if (ROOT.groupe === c) setGroupe(null); render(); },
+    const nu = readLS(MOD.nuage.cle) || {}; if (nu.roster) delete nu.roster[c]; ecrire(MOD.nuage.cle, nu); staleMod('nuage'); if (ROOT.groupe === c) setGroupe(null); render(); },
   syncCls: el => { const c = el.dataset.c, L = (NUAGE().roster[c] || []).map(x => { const n = typeof x === 'string' ? x : x.n, p = nomPrenom(n);
       return { n, nom:p.nom, prenom:p.prenom, s:x.s || '' }; });
     ecrireClasses({ [c]:L }); toast('✓ Liste envoyée à Elobad'); render(); },
@@ -983,6 +1022,9 @@ const ACT = {
   ranger: el => { const C = ROOT.carnets[keyOf(el.dataset.c, el.dataset.n)]; if (C) choisirEleve(C); },
   openCarnet: el => { const C = carnet(el.dataset.c, el.dataset.n); save(); go('carnet', { key:keyOf(C.c, C.n) }); },
   needs: () => needsModal(curCarnet()),
+  menage: () => { const g = menage(); render(); toast(`🧹 ${ko(Math.max(0, g))} libérés`); },
+  videBs: async () => { if (!(await confirmBox('🗑 Vider BadSitu', 'Les situations ouvertes dans BadSitu sur cette tablette sont effacées. Celles enregistrées dans les fiches des élèves et « Mes situations » sont gardées.', 'Vider', true))) return;
+    localStorage.removeItem(MOD.badsitu.cle); staleMod('badsitu'); render(); toast('✓ BadSitu vidé'); },
   saveBs: () => { autoJoin(curCarnet()); render(); },
   delSit: async el => { const C = curCarnet(), S = sitOf(C, el.dataset.id); if (!S) return;
     if (!(await confirmBox('🗑 Supprimer la situation', `« ${esc(S.data.title || 'Situation sans titre')} » de ${esc(C.n)}, avec tes corrections et ta note. Elle ne reviendra pas si l'élève renvoie son PDF, et disparaîtra des tablettes avec 📲 l'état du cycle.`, 'Supprimer', true))) return;
@@ -1006,7 +1048,7 @@ const ACT = {
   delObs: async el => { const id = el.dataset.id, nu = readLS(MOD.nuage.cle) || {}, o = (nu.obs || {})[id];
     if (!(await confirmBox('🗑 Supprimer l\'observation', `Observation${o ? ` du ${fdate(o.d)} (${o.sh.length} frappes)` : ''} supprimée de la fiche et du nuage de points. ${isProf() ? 'Elle disparaîtra aussi des tablettes élèves avec 📲 l\'état du cycle.' : ''}`, 'Supprimer', true))) return;
     if (nu.obs) delete nu.obs[id]; if (nu.panes) Object.keys(nu.panes).forEach(k => { if (nu.panes[k] === id) nu.panes[k] = null; });
-    localStorage.setItem(MOD.nuage.cle, JSON.stringify(nu)); ROOT.obsSupp = [...new Set((ROOT.obsSupp || []).concat(id))]; save(); staleMod('nuage'); render(); toast('🗑 Observation supprimée'); },
+    ecrire(MOD.nuage.cle, nu); ROOT.obsSupp = [...new Set((ROOT.obsSupp || []).concat(id))]; save(); staleMod('nuage'); render(); toast('🗑 Observation supprimée'); },
   /* nuage de points avec le nom de l'élève déjà rempli (pont.js) ; l'observateur choisit le sien */
   observer: () => { const C = curCarnet(); if (C) sessionStorage.setItem('bqd_joueur', JSON.stringify({ n:C.n, c:C.c, t:Date.now() })); showTab('nuage', true); },
   newSit: () => { const C = curCarnet(); openBadSitu(C, bsEmpty(), isProf() ? null : 'new'); },
