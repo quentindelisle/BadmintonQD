@@ -1,32 +1,31 @@
 /* =====================================================================
-   Badminton · carnet de l'élève et espace enseignant
-   Parcours en 6 étapes :
-     1. Diagnostic avec le nuage de points (manque repéré)
-     2. Besoins : un ou plusieurs dans le panel (+ « Autre »), dont un prioritaire
-     3. Situation écrite dans BadSitu pour corriger le besoin prioritaire
-     4. Enseignant : corrections + note de pertinence (5 niveaux, jamais visible par l'élève)
-     5. L'élève réalise sa situation (séances cochées)
-     6. Matchs Elobad + nouvelles observations : progrès avant / après le choix du besoin
-   Données : carnets dans le stockage de l'appli ; lecture directe (même adresse) des
-   observations du nuage, de la situation en cours de BadSitu et du classement Elobad.
-   Où sont les données (sans connexion, plusieurs tablettes) :
-     · matchs Elobad : tablette de l'enseignant (mode prof) ;
-     · observations du nuage : tablettes élèves, envoyées au prof par QR (dans le nuage) ;
-     · situations : écrites en classe ou à la maison, rendues en PDF dans Pronote (« Travail à faire ») ;
-       le PDF contient le carnet de l'élève : l'enseignant importe les PDF et chaque situation retombe dans la fiche.
-   Transferts : PDF Pronote ou QR C (carnet élève → prof), QR V (retours prof → tablettes élèves, sans la note).
+   Badminton · fiches des élèves et espace enseignant
+   Élève (en classe) : il touche son prénom et ouvre sa fiche :
+     · les dessins de ses observations (quand il jouait et qu'un camarade l'observait au nuage de points) ;
+     · ses besoins : un ou deux dans le panel (+ « Autre »), ★ = prioritaire ;
+     · ses situations (écrites dans BadSitu), le retour du prof, ses séances ;
+     · ses matchs Elobad ; « Me faire observer » ouvre le nuage avec son nom déjà rempli.
+   Enseignant : Elobad (tournoi), BadSitu (voir une situation d'élève, en projeter une), fiches de tous les élèves
+   (corrections + note de pertinence, jamais visible par l'élève), état du cycle envoyé par QR aux tablettes.
+   Données : fiches dans le stockage de l'appli ; lecture directe (même adresse) des observations du nuage,
+   de BadSitu et d'Elobad.
+   Transferts (sans connexion) :
+     · PDF Pronote ou QR C : fiche élève → prof (situations écrites à la maison ou en classe) ;
+     · QR E « état du cycle » : prof → tablettes élèves (groupe, observations, matchs Elobad, retours sans la note).
    ===================================================================== */
 'use strict';
 const ROOT_KEY = 'neps_app_' + CFG.id;
-const MOD = CFG.modules, FAM = CFG.familles, PERT = CFG.pertinence;
+const MOD = CFG.modules, FAM = CFG.familles, PERT = CFG.pertinence, MAXB = CFG.maxBesoins || 2;
 let ROOT;
 function loadRoot(){
   try { ROOT = JSON.parse(localStorage.getItem(ROOT_KEY) || 'null'); } catch(e){ ROOT = null; }
-  ROOT = Object.assign({ role:null, pin:'0000', carnets:{}, cur:null, lastBackup:null }, ROOT || {});
+  ROOT = Object.assign({ role:null, pin:'0000', carnets:{}, cur:null, lastBackup:null, noms:{} }, ROOT || {});
+  ROOT.noms = ROOT.noms || {};
+  Object.values(ROOT.carnets).forEach(migre);
 }
 function save(){ try { localStorage.setItem(ROOT_KEY, JSON.stringify(ROOT)); } catch(e){ toast('⚠️ Mémoire pleine'); } }
 const readLS = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch(e){ return null; } };
-const UI = { view:'home', unlocked:false, key:null, cls:null, edit:false };
+const UI = { view:'home', unlocked:false, key:null, sit:null };
 const isProf = () => ROOT.role === 'prof' && UI.unlocked;
 
 const capName = s => String(s || '').trim().toLowerCase().replace(/(^|[\s\-'’])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase());
@@ -36,24 +35,47 @@ const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
 const fdate = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('fr-FR', { day:'2-digit', month:'2-digit' }); };
 const fdateH = iso => { const d = new Date(iso); return isNaN(d) ? '' : fdate(iso) + ' ' + d.toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' }); };
 
-/* ---------------- Carnets ---------------- */
+const newId = () => 's' + Date.now().toString(36) + rnd(3);
+
+/* ---------------- Fiches ----------------
+   fiche : { c, n, bes[], autres[], prio, ref (date du choix), refPrio, bu (besoins modifiés le), sits[], u }
+   situation : { id, data (situation BadSitu), d, u, env (rendue le), real[], journal{},
+                 prof:{ corr, sitc (version corrigée), pert (note, jamais envoyée), d, nouv } } */
+const sitId0 = sit => 's' + (Date.parse(sit && sit.d) || 0).toString(36);
+function migre(C){
+  /* fiches d'avant la v2.0 : une seule situation (C.sit) → liste de situations */
+  if (!Array.isArray(C.sits)) { C.sits = [];
+    if (C.sit && C.sit.data) C.sits.push({ id:sitId0(C.sit), data:C.sit.data, d:C.sit.d, u:C.u || 0, env:C.env || null, real:C.real || [], journal:C.journal || {}, prof:C.prof || {} }); }
+  ['sit', 'env', 'prof', 'real', 'journal', 'skipObs', 'prog'].forEach(k => delete C[k]);
+  C.bes = C.bes || []; C.autres = C.autres || [];
+  return C;
+}
 function carnet(c, n, create = true){
   const k = keyOf(c, n);
-  if (!ROOT.carnets[k] && create) ROOT.carnets[k] = { c:c || '', n:capName(n), bes:[], autres:[], prio:null, ref:null, sit:null, env:null, prof:{}, real:[], u:Date.now() };
+  if (!ROOT.carnets[k] && create) ROOT.carnets[k] = { c:c || '', n:capName(n), bes:[], autres:[], prio:null, ref:null, sits:[], u:Date.now() };
   return ROOT.carnets[k] || null;
 }
 const curCarnet = () => ROOT.carnets[UI.key] || null;
-const besoinTxt = (C, id) => { if (!id) return ''; const b = CFG.besoins.find(x => x.id === id) || (C.autres || []).find(x => x.id === id); return b ? b.txt : ''; };
+const sitOf = (C, id) => (C && C.sits || []).find(s => s.id === id) || null;
+const besoinTxt = (C, id) => { if (!id) return ''; const b = CFG.besoins.find(x => x.id === id) || (C.autres || []).find(x => x.id === id); return b ? b.txt : (CFG.anciensBesoins || {})[id] || ''; };
 const besoinFam = (C, id) => { const b = CFG.besoins.find(x => x.id === id); return b ? b.fam : 'autre'; };
 const besoinInd = id => { const b = CFG.besoins.find(x => x.id === id); return b && b.ind || null; };
-/* étape où en est l'élève (1 à 6) */
-function etape(C){
-  if (!C.prio || !C.ref) return obsOf(C).length || C.skipObs ? 2 : 1;
-  if (!C.sit) return 3;
-  if (!C.prof || !C.prof.d) return 4;
-  if (!C.real.length) return 5;
-  return 6;
+const aCorriger = C => (C.sits || []).filter(S => !(S.prof && S.prof.d) || S.prof.nouv).length;
+
+/* Prénom et nom : retenus à l'import du groupe, sinon dans Elobad, sinon le dernier mot est le prénom */
+function nomPrenom(n, db){
+  const k = normName(n), m = (ROOT.noms || {})[k]; if (m) return m;
+  db = db || readLS(MOD.elobad.cle);
+  if (db && db.classes) for (const cl of Object.values(db.classes)) { const s = (cl.students || []).find(x => normName(x.nom + ' ' + x.prenom) === k); if (s) return { nom:s.nom || '', prenom:s.prenom || '' }; }
+  const w = String(n || '').trim().split(/\s+/); return w.length < 2 ? { nom:'', prenom:w[0] || '' } : { nom:w.slice(0, -1).join(' '), prenom:w[w.length - 1] };
 }
+/* « Prénom I. » (l'initiale s'allonge quand deux élèves se ressembleraient) */
+function courts(L){
+  const db = readLS(MOD.elobad.cle), P = L.map(n => nomPrenom(n, db));
+  const lab = (p, k) => (capName(p.prenom) + (p.nom ? ' ' + p.nom.replace(/[^\p{L}]/gu, '').slice(0, k).toUpperCase() + '.' : '')).trim();
+  return L.map((n, i) => { let k = 1; while (k < 6 && P.some((q, j) => j !== i && lab(q, k) === lab(P[i], k))) k++; return lab(P[i], k); });
+}
+const court1 = n => { const p = nomPrenom(n); return (capName(p.prenom) + (p.nom ? ' ' + p.nom.replace(/[^\p{L}]/gu, '').slice(0, 1).toUpperCase() + '.' : '')).trim(); };
 
 /* ---------------- Module nuage de points : lecture des observations ---------------- */
 const NUAGE = () => Object.assign({ obs:{}, roster:{}, seance:null }, readLS(MOD.nuage.cle) || {});
@@ -96,21 +118,36 @@ const IND = {
   filet:    { nom:'Fautes au filet',             s:-1, v:st => pct(st.net, st.n) },
   points:   { nom:'Frappes qui donnent le point',s:+1, v:st => pct(st.win, st.n) },
 };
-/* besoins suggérés par le nuage (mêmes règles que les « pistes de travail » du nuage) */
+/* besoins suggérés par le nuage de points */
 function suggestions(st){
   if (!st || !st.n) return [];
   const out = [], pd = i => pct(st.dep[i], st.nin), pw = i => pct(st.wid[i], st.nin);
-  if (st.nin && pd(2) < 20) out.push('esp1');
-  if (st.nin && pd(0) < 15) out.push('esp2');
-  if (st.nin && Math.min(pw(0), pw(2)) < 15) out.push('esp3');
-  if (st.nin && st.centres >= CFG.eje.centres) out.push('esp4');
-  if (pct(st.A, st.n) < 15) out.push('fav1');
-  if (pct(st.N, st.n) >= 50) out.push('vit1');
-  if (pct(st.D, st.n) >= 60) out.push('def1');
-  if (pct(st.net, st.n) >= 10) out.push('svc2');
-  if (pct(st.out, st.n) >= 15) out.push('def3');
-  return out;
+  if (st.nin && pd(2) < 20) out.push('ts7', 'ta4');
+  if (st.nin && pd(0) < 15) out.push('ts4', 'ta3');
+  if (st.nin && Math.min(pw(0), pw(2)) < 15) out.push('te5', 'ta1');
+  if (st.nin && st.centres >= CFG.eje.centres) out.push('ta2');
+  if (pct(st.A, st.n) < 15) out.push('ts3', 'ta5');
+  if (pct(st.N, st.n) >= 50) out.push('ts8');
+  if (pct(st.D, st.n) >= 60) out.push('te3');
+  return [...new Set(out)];
 }
+/* dessin d'une observation : camp adverse vu de dessus, là où les volants du joueur sont arrivés */
+const TCOL = { D:'#2A6FDB', N:'#FFFFFF', A:'#E1000F' };
+function obsSVG(o){
+  const L = CT.L, W = 610, NET = CT.NET, SI = CT.SI, SO = CT.SO, SSL = 198, DLS = 76;
+  const ln = (a, b, c, d) => `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}"/>`;
+  const dots = o.sh.map(s => { const x = Math.round(s.x), y = Math.round(s.y);
+    if (s.f) { const k = 18, c = s.f === 1 ? '#E1000F' : '#8A2BE2';
+      return `<path d="M${x - k} ${y - k}L${x + k} ${y + k}M${x + k} ${y - k}L${x - k} ${y + k}" stroke="#fff" stroke-width="14" stroke-linecap="round"/><path d="M${x - k} ${y - k}L${x + k} ${y + k}M${x + k} ${y - k}L${x - k} ${y + k}" stroke="${c}" stroke-width="8" stroke-linecap="round"/>`; }
+    return `${s.p ? `<circle cx="${x}" cy="${y}" r="26" fill="none" stroke="#FFD000" stroke-width="7"/>` : ''}<circle cx="${x}" cy="${y}" r="16" fill="${TCOL[s.t] || '#999'}" stroke="${s.t === 'N' ? '#333' : '#fff'}" stroke-width="4"/>`; }).join('');
+  return `<svg class="obs-svg" viewBox="${NET - 70} -110 ${L - NET + 180} ${W + 220}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Observation du ${fdate(o.d)}">
+    <rect x="${NET - 70}" y="-110" width="${L - NET + 180}" height="${W + 220}" fill="#E3F1E9"/>
+    <rect x="${NET}" y="0" width="${L - NET}" height="${W}" fill="#2F8F5B"/><rect x="${NET}" y="${SI}" width="${L - NET}" height="${SO - SI}" fill="#3AA56A"/>
+    <g stroke="#fff" stroke-width="6">${ln(NET, 0, L, 0)}${ln(NET, W, L, W)}${ln(L, 0, L, W)}${ln(NET, SI, L, SI)}${ln(NET, SO, L, SO)}${ln(NET + SSL, 0, NET + SSL, W)}${ln(L - DLS, 0, L - DLS, W)}${ln(NET + SSL, W / 2, L, W / 2)}</g>
+    <rect x="${NET - 7}" y="-30" width="14" height="${W + 60}" fill="#2B2B2B"/>${dots}</svg>`;
+}
+const obsFig = o => `<figure class="obs-fig">${obsSVG(o)}<figcaption><b>${fdate(o.d)}</b> · ${o.sh.length} frappes${o.sc ? ` · 🏆 ${o.sc[0]}-${o.sc[1]}` : ''}${o.adv ? ` contre ${esc(o.adv)}` : ''}${o.o ? `<br><span class="muted">👀 observé par ${esc(o.o)}</span>` : ''}</figcaption></figure>`;
+const obsLegende = `<div class="obs-leg"><span><i style="background:#2A6FDB"></i>défensif ↗</span><span><i style="background:#fff;border-color:#333"></i>à plat →</span><span><i style="background:#E1000F"></i>offensif ↘</span><span><i class="ring"></i>point gagnant</span><span><b style="color:#E1000F">✖</b> dehors</span><span><b style="color:#8A2BE2">✖</b> filet</span></div>`;
 
 /* ---------------- Module BadSitu : situation en cours, ouverture d'une situation ---------------- */
 const BS_UI = { activeMode:'placement', activePlayer:0, activeShot:'service', activeZoneType:'autorisee', pendingShotStart:null, flashLabels:[],
@@ -121,21 +158,27 @@ const bsState = () => readLS(MOD.badsitu.cle);
 function bsCurrent(){ const s = bsState(); return s && s.situations ? s.situations[s.currentSituationIndex || 0] || null : null; }
 const FORMES = { matchTheme:'Match à thème', routine:'Routine', multivolant:'Multivolant', posteFixe:'Poste fixe', libre:'Libre' };
 const bsVide = s => !s || !(s.title || s.goal || s.deviceText || (s.shots || []).length || (s.zoneAnnotations || []).length || s.multi || s.posteFixe || s.theme);
-/* écrit l'élève et son besoin en tête de BadSitu ; avec sit, l'ouvre comme une nouvelle situation */
-function openBadSitu(C, sit){
+const propre = x => { const c = JSON.parse(JSON.stringify(x || {})); delete c._bqd; return c; };
+const memeSit = (a, b) => JSON.stringify(propre(a)) === JSON.stringify(propre(b));
+/* Ouvre une situation dans BadSitu (élève et besoin prioritaire écrits en tête).
+   quoi = id de la situation de la fiche qui suit les changements (ou 'new' pour une nouvelle) ; sinon simple lecture. */
+function openBadSitu(C, sit, quoi){
   let s = bsState();
   if (!s || !Array.isArray(s.situations) || !s.situations.length) s = { meta:{}, situations:[bsEmpty()], currentSituationIndex:0, ui:Object.assign({}, BS_UI) };
-  s.meta = Object.assign({}, s.meta, { studentName:C.n, theme:besoinTxt(C, C.prio) });
-  if (C.prio && !s.meta.themeWhy) s.meta.themeWhy = 'Besoin repéré avec le nuage de points.';
+  if (C) { s.meta = Object.assign({}, s.meta, { studentName:C.n, theme:besoinTxt(C, C.prio) });
+    if (C.prio && !s.meta.themeWhy) s.meta.themeWhy = 'Besoin choisi dans ma fiche.'; }
   if (sit) {
-    const copy = JSON.parse(JSON.stringify(sit)), cur = s.situations[s.currentSituationIndex || 0];
-    if (bsVide(cur)) s.situations[s.currentSituationIndex || 0] = copy;
-    else { s.situations.push(copy); s.currentSituationIndex = s.situations.length - 1; }
+    const copy = propre(sit); copy._bqd = quoi || 'voir';
+    let i = quoi && quoi !== 'new' ? s.situations.findIndex(x => x && x._bqd === quoi) : -1;
+    const ci = s.currentSituationIndex || 0;
+    if (i < 0 && bsVide(s.situations[ci])) i = ci;
+    if (i >= 0) s.situations[i] = copy; else { s.situations.push(copy); i = s.situations.length - 1; }
+    s.currentSituationIndex = i;
     const k = copy.workKey;
     s.ui = Object.assign({}, BS_UI, s.ui, { activeMode: k === 'posteFixe' ? 'pfCible' : k === 'multivolant' ? 'mvCible' : k === 'routine' ? 'frappe' : 'placement', isPlayingShots:false, playIndex:-1, pendingShotStart:null, selectedAnnotation:null, flashLabels:[] });
   }
   try { localStorage.setItem(MOD.badsitu.cle, JSON.stringify(s)); } catch(e){ toast('⚠️ Mémoire pleine'); return; }
-  if (!isProf()) { C.bsOpen = true; save(); }
+  if (C && !isProf()) { C.bsOpen = quoi || null; save(); }
   showTab('badsitu', true);
 }
 function sitCard(sit, title){
@@ -147,18 +190,28 @@ function sitCard(sit, title){
     ${sit.success ? `<p><b>Réussite :</b> ${esc(sit.success)}</p>` : ''}</div>`;
 }
 
-/* ---------------- Module Elobad : classement ---------------- */
+/* ---------------- Module Elobad : classement et matchs de l'élève ---------------- */
 function eloOf(C){
   const db = readLS(MOD.elobad.cle); if (!db || !db.classes) return null;
-  const k = normName(C.n);
-  for (const cl of Object.values(db.classes)) {
-    const s = (cl.students || []).find(x => normName(x.nom + ' ' + x.prenom) === k || normName(x.prenom + ' ' + x.nom) === k);
-    if (s) { const m = (db.matches || []).filter(x => x.playerAId === s.id || x.playerBId === s.id);
-      const after = C.ref ? m.filter(x => x.date >= Date.parse(C.ref)).length : 0;
-      return { elo:s.elo, mj:m.length, after, v:s.v || 0, cls:cl.name }; }
+  const cls = Object.values(db.classes).sort((a, b) => (normName(b.name) === normName(C.c)) - (normName(a.name) === normName(C.c)));
+  for (const cl of cls) {
+    const S = cl.students || [], s = S.find(x => sameName(x.nom + ' ' + x.prenom, C.n)); if (!s) continue;
+    const nm = id => { const x = S.find(y => y.id === id); return x ? `${x.prenom} ${x.nom}`.trim() : '?'; };
+    const M = (db.matches || []).filter(m => m.classId === cl.id && (m.playerAId === s.id || m.playerBId === s.id)).sort((a, b) => b.date - a.date).map(m => {
+      const A = m.playerAId === s.id, won = m.winnerId === s.id;
+      const score = m.sets && m.sets.length ? m.sets.map(x => A ? x[0] + '-' + x[1] : x[1] + '-' + x[0]).join(', ') : m.ptsA != null ? (A ? m.ptsA + '-' + m.ptsB : m.ptsB + '-' + m.ptsA) : '';
+      return { date:m.date, adv:nm(A ? m.playerBId : m.playerAId), won, score, delta:(won ? m.eloDeltaWinner : m.eloDeltaLoser) || 0, ab:!!m.abandonId }; });
+    const rang = [...S].sort((a, b) => (b.elo || 0) - (a.elo || 0)).findIndex(x => x.id === s.id) + 1;
+    return { elo:s.elo, v:M.filter(m => m.won).length, mj:M.length, rang, nb:S.length, cls:cl.name, M, after:C.ref ? M.filter(m => m.date >= Date.parse(C.ref)).length : 0 };
   }
   return null;
 }
+function matchsHtml(M){
+  return M.length ? `<table class="tbl suivi matchs"><thead><tr><th>Date</th><th>Adversaire</th><th>Résultat</th><th>Score</th><th>ELO</th></tr></thead><tbody>${M.map(m => `<tr class="${m.won ? 'win' : 'lose'}">
+    <td>${new Date(m.date).toLocaleDateString('fr-FR', { day:'2-digit', month:'2-digit' })}</td><td>${esc(m.adv)}</td><td>${m.won ? '✔ Victoire' : '✘ Défaite'}${m.ab ? ' (abandon)' : ''}</td><td>${esc(m.score)}</td>
+    <td class="dl ${m.delta >= 0 ? 'up' : 'down'}">${m.delta >= 0 ? '+' : ''}${m.delta}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Pas encore de match.</p>';
+}
+const eloKpis = E => `<div class="kpis"><div class="kpi"><b>${E.elo}</b><span>ELO</span></div><div class="kpi"><b>${E.rang}<small> / ${E.nb}</small></b><span>rang</span></div><div class="kpi"><b>${E.v}</b><span>victoires</span></div><div class="kpi"><b>${E.mj}</b><span>matchs</span></div></div>`;
 
 /* ---------------- Élèves : liste de classe (celle du nuage) + carnets ---------------- */
 function classes(){
@@ -180,7 +233,7 @@ function setGroupe(g){ if (ROOT.groupe === g) return; ROOT.groupe = g || null; s
    Chaque module est chargé une fois dans un cadre (même adresse, mêmes données) et reste vivant :
    on passe de l'un à l'autre sans rien perdre. Quand le carnet change des données d'un module
    (liste de classe, situation à ouvrir), ce module est rechargé à son prochain affichage. */
-const TABS = [ { k:'carnet', ico:'📒', nom:'Carnet' }, { k:'nuage', ico:'🔍', nom:'Nuage de points' }, { k:'badsitu', ico:'✏️', nom:'BadSitu' }, { k:'elobad', ico:'🏆', nom:'Elobad', prof:true } ];
+const TABS = [ { k:'carnet', ico:'🏠', nom:'Accueil' }, { k:'nuage', ico:'🔍', nom:'Nuage de points' }, { k:'badsitu', ico:'✏️', nom:'BadSitu' }, { k:'elobad', ico:'🏆', nom:'Elobad', prof:true } ];
 const TAB = { cur:'carnet', stale:{} };
 function renderTabs(){
   const el = $('#tabs'); if (!el) return;
@@ -224,18 +277,19 @@ function render(){
   const m = $('#main'); let v = UI.view;
   if (!ROOT.role) { setTop(CFG.name, CFG.sub); m.innerHTML = viewRole(); renderTabs(); return; }
   const prof = isProf();
-  const elViews = ['home', 'carnet', 'send', 'receive'], profViews = ['home', 'carnet', 'pRecup', 'pRetours', 'pReglages', 'pClasses'];
+  const elViews = ['home', 'carnet', 'elo', 'send', 'receive'], profViews = ['home', 'carnet', 'elo', 'pRecup', 'pCycle', 'pReglages', 'pClasses'];
   if (!(prof ? profViews : elViews).includes(v)) v = UI.view = 'home';
-  if (v === 'carnet' && !curCarnet()) v = UI.view = 'home';
-  if (v === 'home') { setTop(CFG.name, prof ? 'Espace enseignant' : CFG.sub); m.innerHTML = prof ? viewProfHome() : viewHomeEleve(); }
-  else if (v === 'carnet') { const C = curCarnet();
-    setTop((prof ? '📋 ' : '📒 ') + C.n, (C.c ? C.c + ' · ' : '') + (prof ? 'Carnet de l\'élève' : 'Mon carnet de progrès'), homeBtn()); m.innerHTML = prof ? viewProfCarnet(C) : viewCarnet(C); }
-  else if (v === 'send') { setTop('📤 Envoyer au prof', 'QR à scanner par l\'enseignant', icoBtn('↩', 'Retour au carnet', 'data-action="go" data-view="carnet"')); m.innerHTML = `<div class="card"><div id="qr-area"></div></div>`; afterSend(); }
-  else if (v === 'receive') { setTop('📷 Retour du prof', 'Scanne le QR de l\'enseignant', homeBtn()); m.innerHTML = `<div id="scan-area"></div>`; afterReceive(); }
-  else if (v === 'pRecup') { setTop('📥 Récupérer les carnets', 'QR des tablettes élèves', homeBtn()); m.innerHTML = `<div class="card"><p class="muted">Chaque élève ouvre son carnet et touche 📤. Scanne les QR les uns après les autres.</p><div id="recup-list"></div></div><div id="scan-area"></div>`; afterRecup(); }
-  else if (v === 'pRetours') { setTop('📲 Envoyer les retours', 'Corrections pour les tablettes élèves (sans la note de pertinence)', homeBtn()); m.innerHTML = viewRetours(); afterRetours(); }
+  if ((v === 'carnet' || v === 'elo') && !curCarnet()) v = UI.view = 'home';
+  const C = curCarnet(), retour = icoBtn('↩', 'Retour à la fiche', 'data-action="go" data-view="carnet"');
+  if (v === 'home') { setTop(CFG.name, prof ? 'Espace enseignant' : 'Touche ton prénom'); m.innerHTML = prof ? viewProfHome() : viewHomeEleve(); }
+  else if (v === 'carnet') { setTop((prof ? '📋 ' : '📒 ') + C.n, (C.c ? C.c + ' · ' : '') + (prof ? 'Fiche de l\'élève' : 'Ma fiche'), homeBtn()); m.innerHTML = viewFiche(C); }
+  else if (v === 'elo') { setTop('🏆 ' + C.n, prof ? 'Matchs Elobad de l\'élève' : 'Ma fiche Elobad', retour); m.innerHTML = viewElo(C); }
+  else if (v === 'send') { setTop('📤 Envoyer au prof', 'QR à scanner par l\'enseignant', retour); m.innerHTML = `<div class="card"><div id="qr-area"></div></div>`; afterSend(); }
+  else if (v === 'receive') { setTop('📷 Recevoir', 'État du cycle ou retour du prof', homeBtn()); m.innerHTML = `<div class="card"><p class="muted">Scanne le QR affiché par ton prof (📲 État du cycle) : le groupe, les observations, les matchs Elobad et les retours du prof arrivent sur la tablette.</p></div><div id="scan-area"></div>`; afterReceive(); }
+  else if (v === 'pRecup') { setTop('📥 Récupérer les fiches', 'QR des tablettes élèves', homeBtn()); m.innerHTML = `<div class="card"><p class="muted">Chaque élève ouvre sa fiche et touche 📤 sous sa situation. Scanne les QR les uns après les autres.</p><div id="recup-list"></div></div><div id="scan-area"></div>`; afterRecup(); }
+  else if (v === 'pCycle') { setTop('📲 État du cycle', 'Pour les tablettes élèves (sans les notes de pertinence)', homeBtn()); m.innerHTML = viewCycle(); afterCycle(); }
   else if (v === 'pReglages') { setTop('⚙️ Réglages', '', homeBtn()); m.innerHTML = viewReglages(); }
-  else if (v === 'pClasses') { setTop('👥 Groupes', 'Importés une fois, valables partout (carnet, nuage de points, Elobad)', homeBtn()); m.innerHTML = viewClasses(); }
+  else if (v === 'pClasses') { setTop('👥 Groupes', 'Importés une fois, valables partout (fiches, nuage de points, BadSitu, Elobad)', homeBtn()); m.innerHTML = viewClasses(); }
   renderTabs();
 }
 
@@ -246,165 +300,191 @@ function viewRole(){
     <button class="home-btn saisie" data-action="setRole" data-r="eleve" aria-label="Tablette élève"><span class="ico">🧒</span>Élève</button></div></div>`;
 }
 const openPdfBtn = (t = '📂 Ouvrir mon PDF') => `<label class="btn keep-txt">${t}<input type="file" accept=".pdf,application/pdf,.json,application/json" hidden data-action="importTravaux"></label>`;
-/* Journal des séances : date (C.real) + réussite, résultat, remarque (C.journal[date]) */
+/* Journal des séances d'une situation : date (S.real) + réussite, résultat, remarque (S.journal[date]) */
 const REUSSITE = [{ e:'😕', t:'Pas réussi' }, { e:'🙂', t:'À moitié' }, { e:'😀', t:'Réussi' }, { e:'🤩', t:'Très bien réussi' }];
-function journalHtml(C){
-  if (!C.real.length) return '';
-  const J = C.journal || {};
-  return `<div class="journal">${C.real.slice().reverse().map(d => { const e = J[d] || {}, R = REUSSITE[e.r];
+function journalHtml(S){
+  if (!(S.real || []).length) return '';
+  const J = S.journal || {};
+  return `<div class="journal">${S.real.slice().reverse().map(d => { const e = J[d] || {}, R = REUSSITE[e.r];
     return `<div class="jr"><span class="jr-d">${fdate(d)}</span>${R ? `<span class="jr-r" title="${R.t}">${R.e} ${R.t}</span>` : ''}${e.res ? `<span class="tag">${esc(e.res)}</span>` : ''}${e.t ? `<span class="jr-t">${esc(e.t)}</span>` : ''}</div>`; }).join('')}</div>`;
 }
-/* les 6 étapes du cycle, en frise */
-const ETAPES = [
-  { ico:'🔍', nom:'Observer', mod:'nuage' }, { ico:'🧭', nom:'Mes besoins' }, { ico:'✏️', nom:'Ma situation', mod:'badsitu' },
-  { ico:'🧑‍🏫', nom:'Retour du prof' }, { ico:'🏸', nom:'Je m\'entraîne' }, { ico:'📈', nom:'Mes progrès', mod:'elobad' } ];
-function frise(cur){
-  return `<div class="frise">${ETAPES.map((e, i) => `<div class="fr-step ${i + 1 < cur ? 'done' : i + 1 === cur ? 'now' : ''}"><span class="fr-n">${i + 1 < cur ? '✓' : i + 1}</span><span class="fr-i">${e.ico}</span><span class="fr-t">${e.nom}</span></div>`).join('')}</div>`;
-}
-const modBtns = () => `<div class="mod-row">${Object.entries(MOD).filter(([k]) => k !== 'elobad' || isProf()).map(([k, M]) => `<button class="mod-btn mod-${k}" data-action="tab" data-k="${k}"><span class="ico">${M.ico}</span>${esc(M.nom)}</button>`).join('')}</div>`;
+const grpChips = () => { const cls = classes(), c = groupeActif();
+  return cls.length > 1 ? `<div class="chips">${cls.map(x => `<button class="chip ${x === c ? 'on' : ''}" data-action="pickCls" data-c="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''; };
 
-/* ---------------- Élève : accueil (choix de son nom) ---------------- */
+/* ---------------- Élève : la classe (Prénom + initiale) ---------------- */
 function viewHomeEleve(){
-  const cls = classes(), c = groupeActif();
-  const list = c ? eleves(c) : [], recent = Object.values(ROOT.carnets).sort((a, b) => b.u - a.u).slice(0, 6);
-  return `<div class="home home-l">${frise(0)}
-    ${list.length || cls.length > 1 ? '' : '<!--'}<div class="card"><h2>🏫 En classe : touche ton nom</h2>
-      ${cls.length > 1 ? `<div class="chips">${cls.map(x => `<button class="chip ${x === c ? 'on' : ''}" data-action="pickCls" data-c="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
-      ${list.length ? `<div class="names">${list.map(n => { const C = carnet(c, n, false);
-        return `<button class="name-btn ${C ? 'has' : ''}" data-action="openMe" data-c="${esc(c)}" data-n="${esc(n)}">${esc(n)}${C ? `<small>étape ${etape(C)}/6</small>` : ''}</button>`; }).join('')}</div>`
-        : `<p class="muted">Pas d'élève dans ce groupe sur cette tablette.</p>`}
-      ${list.length ? `<div class="btn-row"><button class="btn keep-txt" data-action="addMe" data-c="${esc(c)}">➕ Je ne suis pas dans la liste</button></div>` : ''}</div>${list.length || cls.length > 1 ? '' : '-->'}
+  const c = groupeActif(), list = c ? eleves(c) : [], lab = courts(list);
+  const ord = list.map((n, i) => [n, lab[i]]).sort((a, b) => a[1].localeCompare(b[1], 'fr'));
+  const recent = Object.values(ROOT.carnets).sort((a, b) => b.u - a.u).slice(0, 8);
+  const recevoir = (cls = '') => `<button class="btn keep-txt ${cls}" data-action="go" data-view="receive">📷 Recevoir l'état du cycle</button>`;
+  return `<div class="wide">
+    ${list.length ? `<div class="card"><div class="card-h"><h2>🏸 Touche ton prénom</h2>${grpChips()}</div>
+      <div class="names big">${ord.map(([n, l]) => `<button class="name-btn" data-action="openMe" data-c="${esc(c)}" data-n="${esc(n)}">${esc(l)}</button>`).join('')}</div>
+      <div class="btn-row"><button class="btn keep-txt" data-action="addMe" data-c="${esc(c)}">➕ Je ne suis pas dans la liste</button>${recevoir()}</div></div>`
+    : `<div class="card"><h2>🏫 En classe</h2><p>Pas encore de groupe sur cette tablette : ton prof l'envoie par QR code (📲 État du cycle).</p><div class="btn-row">${recevoir('primary')}</div></div>`}
     <div class="card maison"><h2>🏠 À la maison</h2>
-      <p>Tape ton nom pour ouvrir ton carnet, écrire ta situation dans BadSitu et la rendre sur Pronote. Ton prof la remet dans ta fiche.</p>
+      <p>Tape ton nom pour ouvrir ta fiche, écrire ta situation dans BadSitu et la rendre sur Pronote. Ton prof la remet dans ta fiche.</p>
       <div class="maison-row"><input id="m-nom" placeholder="Nom et prénom" value="" autocomplete="off" list="m-noms"><input id="m-cls" placeholder="Groupe ou classe" value="${esc(c)}" autocomplete="off">
-        <button class="btn primary keep-txt" data-action="maison">📒 Ouvrir mon carnet</button></div>
-      <datalist id="m-noms">${Object.values(ROOT.carnets).map(C => `<option value="${esc(C.n)}">`).join('')}</datalist>
-      <div class="btn-row">${openPdfBtn('📂 Continuer avec mon PDF')}</div><small class="muted">Ton PDF déjà rendu contient tout ton travail : ouvre-le pour le reprendre.</small></div>
-    ${!list.length && recent.length ? `<div class="card"><h3>Carnets de la tablette</h3><div class="names">${recent.map(C => `<button class="name-btn has" data-action="openMe" data-c="${esc(C.c)}" data-n="${esc(C.n)}">${esc(C.n)}<small>étape ${etape(C)}/6</small></button>`).join('')}</div></div>` : ''}
-    <div class="card"><h3>Les outils du cycle</h3>${modBtns()}</div></div>`;
+        <button class="btn primary keep-txt" data-action="maison">📒 Ouvrir ma fiche</button>${openPdfBtn('📂 Continuer avec mon PDF')}</div>
+      <datalist id="m-noms">${Object.values(ROOT.carnets).map(C => `<option value="${esc(C.n)}">`).join('')}</datalist></div>
+    ${!list.length && recent.length ? `<div class="card"><h3>Fiches de la tablette</h3><div class="names">${recent.map(C => `<button class="name-btn has" data-action="openMe" data-c="${esc(C.c)}" data-n="${esc(C.n)}">${esc(C.n)}</button>`).join('')}</div></div>` : ''}</div>`;
 }
 
-/* ---------------- Élève : carnet en 6 étapes ---------------- */
+/* ---------------- Fiche de l'élève (élève et enseignant) ---------------- */
 function kpiRow(st){
   return `<div class="kpis"><div class="kpi"><b>${st.n}</b><span>🏸 frappes</span></div><div class="kpi"><b>${st.esp}%</b><span>📐 espace</span></div>
     <div class="kpi"><b>${pct(st.A, st.n)}%</b><span>↘ offensif</span></div><div class="kpi"><b>${pct(st.out + st.net, st.n)}%</b><span>✖ fautes</span></div></div>`;
 }
-function stepCard(i, cur, body){
-  const e = ETAPES[i - 1];
-  return `<section class="step ${i < cur ? 'done' : i === cur ? 'now' : 'todo'}"><div class="step-h"><span class="stp-n">${i < cur ? '✓' : i}</span><span class="stp-i">${e.ico}</span><h2>${e.nom}</h2></div><div class="step-b">${body}</div></section>`;
-}
-function prochaine(C, cur){
-  const btn = (a, t, cls = 'primary') => `<button class="btn ${cls} keep-txt" ${a}>${t}</button>`;
-  const P = C.prof || {};
-  const L = {
-    1:['Fais-toi observer pendant un match avec le nuage de points.', btn('data-action="tab" data-k="nuage"', '🔍 Observer') + btn('data-action="skipObs"', '🧭 Choisir mes besoins', '')],
-    2:['Choisis tes besoins, puis l\'étoile ★ de ton besoin prioritaire.', btn('data-action="scrollStep" data-n="2"', '🧭 Mes besoins')],
-    3:C.sit ? (C.env ? ['Ta situation est rendue. Attends le retour de ton prof.', btn('data-action="go" data-view="receive"', '📷 Recevoir le retour', '')]
-        : ['Ta situation est prête : rends-la à ton prof.', btn('data-action="pdf"', '📄 Rendre sur Pronote (PDF)', 'orange') + btn('data-action="go" data-view="send"', '📤 Par QR en classe', '')])
-      : ['Écris dans BadSitu la situation qui corrige ton besoin.', btn('data-action="writeSit"', '✏️ Écrire ma situation')],
-    4:['Ta situation est rendue. Attends le retour de ton prof.', btn('data-action="go" data-view="receive"', '📷 Recevoir le retour', '') + btn('data-action="pdf"', '📄 Rendre à nouveau (PDF)', '')],
-    5:[`Fais ta situation${P.sitc ? ' (corrigée par ton prof)' : ''} et note ton résultat.`, btn('data-action="doSit"', '▶ Voir ma situation', '') + btn('data-action="realise"', '✅ Noter une séance', 'green')],
-    6:['Continue tes séances, joue des matchs et fais-toi observer pour voir tes progrès.', btn('data-action="realise"', '✅ Noter une séance', 'green') + btn('data-action="tab" data-k="nuage"', '🔍 Observer', '')],
-  }[(cur === 3 || cur === 4) && C.sit && !C.env ? 3 : cur];
-  return `<div class="next"><span class="next-ico">👉</span><div class="next-t"><small>À faire maintenant</small><b>${L[0]}</b></div><div class="btn-row">${L[1]}</div></div>`;
-}
-/* l'élève revient de BadSitu : sa situation entre toute seule dans le carnet */
+/* l'élève revient de BadSitu : sa situation entre (ou se met à jour) toute seule dans sa fiche */
 function autoJoin(C){
-  if (isProf() || !C.bsOpen) return;
+  if (isProf() || !C || !C.bsOpen) return;
   const st = bsState(), s = bsCurrent();
   if (bsVide(s) || !st || normName(st.meta && st.meta.studentName) !== normName(C.n)) return;
-  if (C.sit && JSON.stringify(s) === JSON.stringify(C.sit.data)) return;
-  C.sit = { data:JSON.parse(JSON.stringify(s)), d:new Date().toISOString() }; C.env = null; C.u = Date.now(); save();
-  setTimeout(() => toast('📎 Ta situation est enregistrée dans ton carnet'), 50);
+  if (C.bsOpen === 'new') {
+    if ((s._bqd && s._bqd !== 'new') || C.sits.some(x => memeSit(x.data, s))) return;
+    const S = { id:newId(), data:propre(s), d:new Date().toISOString(), u:Date.now(), env:null, real:[], journal:{}, prof:{} };
+    C.sits.push(S); C.bsOpen = S.id; C.u = Date.now(); save();
+    setTimeout(() => toast('📎 Ta situation est enregistrée dans ta fiche'), 50); return;
+  }
+  const S = sitOf(C, C.bsOpen); if (!S) return;
+  if (s._bqd && s._bqd !== S.id && s._bqd !== 'new') return;
+  if (memeSit(S.data, s)) return;
+  S.data = propre(s); S.u = Date.now(); S.env = null; C.u = Date.now(); save();
+  setTimeout(() => toast('📎 Ta situation est mise à jour dans ta fiche'), 50);
 }
 /* bouton « J'ai fini » de BadSitu (pont.js) */
-window.finSituation = function(){ if (TAB.cur !== 'carnet') showTab('carnet'); const C = curCarnet(); if (C) { autoJoin(C); render(); setTimeout(() => { const r = $('.next'); if (r) r.scrollIntoView({ behavior:'smooth', block:'center' }); }, 80); } };
-function viewCarnet(C){
-  autoJoin(C);
-  const cur = etape(C), O = obsOf(C), all = O.flatMap(o => o.sh), st = stats(all), sug = suggestions(st);
-  /* 1 · diagnostic */
-  const s1 = (O.length ? `<p>${O.length} observation${O.length > 1 ? 's' : ''} de ton jeu (dernière le ${fdate(O[O.length - 1].d)}).</p>${kpiRow(st)}
-      ${st.n < CFG.minFrappes ? `<p class="warn">⚠️ Seulement ${st.n} frappes : fais-toi observer encore pour un diagnostic fiable.</p>` : ''}
-      ${sug.length ? `<p class="muted">Le nuage repère : ${sug.map(id => esc(besoinTxt(C, id))).join(' · ')}</p>` : ''}`
-    : `<p>Fais-toi observer pendant un match : ton partenaire touche le terrain là où tes volants arrivent.</p>`)
-    + `<div class="btn-row">${modLink('nuage', '🔍 Ouvrir le nuage de points', 'primary')}</div>`;
-  /* 2 · besoins */
-  const sel = new Set(C.bes), edit = UI.edit || !C.ref;
-  const chip = (id, txt) => `<button class="need-chip ${sel.has(id) ? 'on' : ''} ${C.prio === id ? 'prio' : ''} ${sug.includes(id) ? 'sug' : ''}" data-action="tgNeed" data-id="${id}">
-      <span>${esc(txt)}</span>${sug.includes(id) ? '<em>repéré par le nuage</em>' : ''}${sel.has(id) ? `<i data-action="setPrio" data-id="${id}" title="Prioritaire">${C.prio === id ? '★' : '☆'}</i>` : ''}</button>`;
-  const s2 = edit ? `<p>Touche un ou plusieurs besoins, puis l'étoile ☆ de celui qui est <b>prioritaire</b>.</p>
-      ${Object.entries(FAM).map(([k, F]) => `<div class="fam-blk"><h3>${F.ico} ${esc(F.nom)}</h3><div class="need-list">${CFG.besoins.filter(b => b.fam === k).map(b => chip(b.id, b.txt)).join('')}</div></div>`).join('')}
-      <div class="fam-blk"><h3>✍️ Autre</h3><div class="need-list">${(C.autres || []).map(b => chip(b.id, b.txt)).join('')}</div>
-        <div class="btn-row"><button class="btn keep-txt" data-action="addAutre">➕ Autre besoin</button></div></div>
-      <div class="btn-row"><button class="btn primary keep-txt" data-action="saveNeeds" ${C.prio ? '' : 'disabled'}>✓ Valider mes besoins</button>${C.prio ? '' : '<span class="muted">Choisis ton besoin prioritaire ★</span>'}</div>`
-    : `<div class="prio-box">★ <b>${esc(besoinTxt(C, C.prio))}</b><small>prioritaire · choisi le ${fdate(C.ref)}</small></div>
-      ${C.bes.filter(id => id !== C.prio).length ? `<p class="muted">Autres besoins : ${C.bes.filter(id => id !== C.prio).map(id => esc(besoinTxt(C, id))).join(' · ')}</p>` : ''}
-      <div class="btn-row"><button class="btn keep-txt" data-action="editNeeds">✎ Modifier mes besoins</button></div>`;
-  /* 3 · situation */
-  const bsc = bsCurrent(), same = C.sit && bsc && JSON.stringify(bsc) === JSON.stringify(C.sit.data);
-  const s3 = !C.prio ? '<p class="muted">Choisis d\'abord ton besoin prioritaire.</p>'
-    : `<p>Écris dans BadSitu une situation d'entraînement qui corrige : <b>${esc(besoinTxt(C, C.prio))}</b>.</p>
-      ${C.sit ? sitCard(C.sit.data, `📎 Jointe le ${fdate(C.sit.d)}${C.env ? ' · 📤 envoyée le ' + fdate(C.env) : ''}`) : ''}
-      <div class="btn-row"><button class="btn primary keep-txt" data-action="writeSit">✏️ ${C.sit ? 'Reprendre' : 'Écrire'} ma situation dans BadSitu</button>
-        ${!bsVide(bsc) && !same ? `<button class="btn keep-txt" data-action="joinSit">📎 Joindre « ${esc(bsc.title || 'situation en cours')} »</button>` : ''}
-        </div>
-      ${C.sit ? `<div class="rendu"><b>Rendre ma situation au prof</b>
-        <div class="btn-row"><button class="btn orange keep-txt" data-action="pdf">📄 Rendre sur Pronote (PDF)</button>
-        <button class="btn keep-txt" data-action="go" data-view="send">📤 Par QR, en classe</button></div>
-        <small>À la maison : télécharge le PDF et dépose-le dans Pronote, rubrique « Travail à faire ». Ton prof le remet dans l'appli.</small></div>` : ''}`;
-  /* 4 · retour du prof (jamais la note de pertinence) */
-  const P = C.prof || {};
-  const s4 = P.d ? `<p class="muted">Retour du ${fdate(P.d)}</p>${P.corr ? `<div class="corr">${esc(P.corr).replace(/\n/g, '<br>')}</div>` : '<p>Pas de correction : ta situation est validée.</p>'}
-      ${P.sitc ? sitCard(P.sitc, '✎ Situation corrigée par le prof') : ''}`
-    : `<p>${C.env ? 'Ta situation est envoyée : attends le retour de ton prof.' : 'Envoie ta situation au prof (étape 3).'}</p>`;
-  const s4b = `<div class="btn-row"><button class="btn keep-txt" data-action="go" data-view="receive">📷 Recevoir le retour du prof</button></div>`;
-  /* 5 · réaliser */
-  const sitDo = P.sitc || (C.sit && C.sit.data);
-  const s5 = !sitDo ? '<p class="muted">Ta situation apparaîtra ici.</p>'
-    : `<p>Réalise ta situation avec ton partenaire${P.sitc ? ' (version corrigée)' : ''}.</p>
-      <div class="btn-row"><button class="btn primary keep-txt" data-action="doSit">▶ Ouvrir ma situation dans BadSitu</button>
-        <button class="btn green keep-txt" data-action="realise">✅ Noter une séance</button></div>
-      ${journalHtml(C)}`;
-  /* 6 · progrès */
-  const s6 = progres(C, O) + eloBlock(C);
-  return `<div class="carnet">${frise(cur)}${prochaine(C, cur)}
-    ${stepCard(1, cur, s1)}${stepCard(2, cur, s2)}${stepCard(3, cur, s3)}${stepCard(4, cur, s4 + s4b)}${stepCard(5, cur, s5)}${stepCard(6, cur, s6)}
-    <div class="btn-row center-row"><button class="btn keep-txt" data-action="go" data-view="home">👥 Changer d'élève</button>${openPdfBtn()}</div></div>`;
+window.finSituation = function(){ if (TAB.cur !== 'carnet') showTab('carnet'); const C = curCarnet(); if (C) { autoJoin(C); UI.view = 'carnet'; render(); } };
+function sitBloc(C, S, prof){
+  const P = S.prof || {};
+  const etat = !P.d ? (S.env ? `📤 rendue le ${fdate(S.env)}${prof ? ' · à corriger' : ' · le prof va la regarder'}` : prof ? '✎ à corriger' : '✎ pas encore rendue')
+    : P.nouv ? '🆕 modifiée depuis le retour' : `✓ retour du prof le ${fdate(P.d)}`;
+  const p = prof && P.pert ? PERT.find(x => x.v === P.pert) : null;
+  const b = (act, txt, cls = '') => `<button class="btn keep-txt ${cls}" data-action="${act}" data-id="${S.id}">${txt}</button>`;
+  let h = `<div class="sit-bloc ${!P.d || P.nouv ? 'todo' : ''}">${sitCard(S.data, `${fdate(S.d)} · ${etat}${p ? ` · <span class="pert-badge" style="background:${p.c}">${esc(p.nom)}</span>` : ''}`)}`;
+  if (!prof) {
+    h += (P.d ? `<div class="corr"><b>🧑‍🏫 Retour du prof :</b><br>${P.corr ? esc(P.corr).replace(/\n/g, '<br>') : 'Situation validée, à toi de jouer !'}</div>` : '')
+      + `<div class="btn-row">${b('openSit', '▶ Ouvrir dans BadSitu', 'primary')}${P.sitc ? b('openSitc', '👁 Version corrigée par le prof') : ''}${b('pdf', '📄 Rendre sur Pronote (PDF)', 'orange')}${b('send', '📤 Par QR')}${b('realise', '✅ Noter une séance', 'green')}</div>${journalHtml(S)}`;
+  } else {
+    const bsc = bsCurrent(), joint = bsc && bsc._bqd === S.id && !bsVide(bsc) && !memeSit(bsc, S.data) && !memeSit(bsc, P.sitc);
+    h += `<div class="btn-row">${b('profOpenSit', '👁 Voir / corriger dans BadSitu', 'primary')}${joint ? b('profJoinSit', `📎 Joindre ma version corrigée`) : ''}${P.sitc ? b('profDropSitc', '✕ Retirer la version corrigée') : ''}</div>
+      ${P.sitc ? sitCard(P.sitc, '✎ Version corrigée jointe') : ''}
+      <label class="lbl">Corrections et conseils (vus par l'élève)</label><textarea class="corr-in" data-id="${S.id}" rows="3" placeholder="Ex. Ajoute une zone cible au fond, 10 volants par série…">${esc(P.corr || '')}</textarea>
+      <label class="lbl">Pertinence de la situation <span class="muted">· ne s'affiche jamais chez l'élève</span></label>
+      <div class="pert-row">${PERT.map(x => `<button class="pert-btn ${P.pert === x.v ? 'on' : ''}" style="--pc:${x.c}" data-action="setPert" data-id="${S.id}" data-v="${x.v}">${esc(x.nom)}</button>`).join('')}</div>
+      <div class="btn-row">${b('saveRetour', '✓ Enregistrer mon retour', 'primary')}${P.d ? `<span class="muted">Enregistré le ${fdateH(P.d)}</span>` : ''}</div>
+      ${(S.real || []).length ? `<p><b>Séances de l'élève</b></p>${journalHtml(S)}` : ''}`;
+  }
+  return h + '</div>';
 }
-/* avant / après le choix du besoin prioritaire */
+function viewFiche(C){
+  autoJoin(C);
+  const prof = isProf(), O = obsOf(C), st = stats(O.flatMap(o => o.sh)), sug = suggestions(st), E = eloOf(C);
+  const T = (ico, nom, act, cls = '') => `<button class="tile ${cls}" ${act}><span class="ico">${ico}</span><span>${nom}</span></button>`;
+  const tiles = `<div class="tiles">
+    ${T('🔍', prof ? 'Observer au nuage de points' : 'Me faire observer', 'data-action="observer"', 't-nuage')}
+    ${T('✏️', 'Nouvelle situation dans BadSitu', 'data-action="newSit"', 't-badsitu')}
+    ${T('🏆', prof ? 'Ses matchs Elobad' : 'Ma fiche Elobad', 'data-action="go" data-view="elo"', 't-elobad')}
+    ${prof ? T('🔀', 'Rattacher à un autre élève', `data-action="ranger" data-c="${esc(C.c)}" data-n="${esc(C.n)}"`, 't-gris') : T('👥', 'Changer d\'élève', 'data-action="go" data-view="home"', 't-gris')}</div>`;
+  const B = C.bes.filter(id => besoinTxt(C, id));
+  const besC = `<section class="card f-bes"><h2>🧭 ${prof ? 'Ses' : 'Mes'} besoins</h2>
+    ${B.length ? B.map(id => `<div class="prio-box ${id === C.prio ? '' : 'second'}">${id === C.prio ? '★' : '☆'} <b>${esc(besoinTxt(C, id))}</b><small>${esc((FAM[besoinFam(C, id)] || { nom:'Autre' }).nom)}${id === C.prio && B.length > 1 ? ' · prioritaire' : ''}</small></div>`).join('')
+        + (C.ref ? `<p class="muted">Choisi${B.length > 1 ? 's' : ''} le ${fdate(C.ref)}</p>` : '')
+      : `<p>${prof ? 'Pas encore de besoin choisi.' : 'Identifie un ou deux besoins à travailler.'}</p>`}
+    ${sug.length ? `<p class="muted">Le nuage de points repère : ${sug.slice(0, 4).map(id => esc(besoinTxt(C, id))).join(' · ')}</p>` : ''}
+    ${prof ? '' : `<div class="btn-row"><button class="btn primary keep-txt" data-action="needs">🧭 ${B.length ? 'Changer' : 'Choisir'} mes besoins</button></div>`}</section>`;
+  const sitsC = `<section class="card f-sit"><h2>✏️ ${prof ? 'Ses' : 'Mes'} situations <small>${C.sits.length || ''}</small></h2>
+    ${C.sits.length ? C.sits.slice().reverse().map(S => sitBloc(C, S, prof)).join('') : `<p class="muted">${prof ? 'Pas encore de situation reçue.' : 'Écris dans BadSitu une situation qui travaille ton besoin.'}</p>`}
+    <div class="btn-row"><button class="btn ${C.sits.length ? '' : 'primary'} keep-txt" data-action="newSit">➕ Nouvelle situation</button>${prof ? '' : openPdfBtn()}</div></section>`;
+  const obsC = `<section class="card f-obs"><h2>🔍 ${prof ? 'Ses' : 'Mes'} observations <small>${O.length || ''}</small></h2>
+    ${O.length ? `${kpiRow(st)}<div class="obs-grid">${O.slice().reverse().map(obsFig).join('')}</div>${obsLegende}${progres(C, O)}`
+      : `<p class="muted">${prof ? 'Aucune observation de cet élève sur cette tablette.' : 'Pas encore d\'observation : touche « Me faire observer » avant ton match ; ton observateur met son nom et touche le terrain là où tes volants arrivent.'}</p>`}</section>`;
+  const eloC = `<section class="card f-elo"><h2>🏆 Elobad</h2>${E ? eloKpis(E) + matchsHtml(E.M.slice(0, 3)) : '<p class="muted">Pas encore de match.</p>'}
+    <div class="btn-row"><button class="btn keep-txt" data-action="go" data-view="elo">🏆 ${prof ? 'Tous ses' : 'Tous mes'} matchs</button>${prof ? modLink('elobad', '▶ Lancer un match') : ''}</div></section>`;
+  return `<div class="fiche">${prof && C.aRanger ? '<p class="warn">⚠️ Nom inconnu dans tes groupes : rattache ce travail au bon élève.</p>' : ''}${tiles}
+    <div class="fiche-grid"><div class="col">${besC}${sitsC}</div><div class="col">${obsC}${eloC}</div></div></div>`;
+}
+function viewElo(C){
+  const E = eloOf(C);
+  return `<div class="wide"><div class="card">${E ? `<h2>🏆 Groupe ${esc(E.cls)}</h2>${eloKpis(E)}${matchsHtml(E.M)}`
+    : `<p>Aucun match Elobad pour ${esc(C.n)} sur cette tablette.</p><p class="muted">Les matchs se jouent sur la tablette du prof ; il les envoie aux tablettes avec 📲 l'état du cycle.</p>`}
+    <div class="btn-row"><button class="btn keep-txt" data-action="go" data-view="carnet">↩ Retour à la fiche</button></div></div></div>`;
+}
 /* avant / après le choix du besoin prioritaire : { na, nb, fb (frappes après), focus, rows:[[clé, avant, après]] } */
 function progData(C, O){
   if (!C.ref) return null;
   const ref = Date.parse(C.ref), av = O.filter(o => Date.parse(o.d) < ref), ap = O.filter(o => Date.parse(o.d) >= ref);
-  if (!ap.length) return { na:av.length, nb:0, fb:0, focus:besoinInd(C.prio), rows:[] };
+  if (!ap.length || !av.length) return null;
   const A = stats(av.flatMap(o => o.sh)), B = stats(ap.flatMap(o => o.sh));
   const focus = besoinInd(C.prio), keys = [...new Set([focus, 'espace', 'offensif', 'fautes', 'points'].filter(Boolean))];
-  return { na:av.length, nb:ap.length, fb:B.n, focus, rows:keys.map(k => [k, A.n ? IND[k].v(A) : null, IND[k].v(B)]) };
+  return { na:av.length, nb:ap.length, fb:B.n, focus, rows:keys.map(k => [k, IND[k].v(A), IND[k].v(B)]) };
 }
 function progres(C, O){
-  if (!C.ref) return '<p class="muted">Les progrès se mesurent à partir du jour où tu choisis ton besoin prioritaire.</p>';
-  let P = progData(C, O), recu = false;
-  /* tablette élève sans les observations : résumé envoyé par le prof avec les retours */
-  if ((!P || !P.nb) && C.prog && C.prog.nb) { P = C.prog; recu = true; }
-  if (!P || !P.nb) return `<p>Joue des matchs (Elobad, sur la tablette du prof) et fais-toi observer avec le nuage de points : tes progrès s'afficheront ici (avant / après le ${fdate(C.ref)}).</p>`;
-  const row = ([k, a, b]) => { const I = IND[k]; if (!I) return ''; const d = a == null ? null : b - a, good = d == null || d === 0 ? '' : d * I.s > 0 ? 'up' : 'down';
-    return `<tr class="${k === P.focus ? 'focus' : ''}"><td>${k === P.focus ? '★ ' : ''}${esc(I.nom)}</td><td>${a == null ? '–' : a + ' %'}</td><td><b>${b} %</b></td>
-      <td class="dl ${good}">${d == null ? '' : (d > 0 ? '+' : '') + d}${good === 'up' ? ' ▲' : good === 'down' ? ' ▼' : ''}</td></tr>`; };
-  return `<table class="prog"><thead><tr><th></th><th>Avant<small>${P.na} obs.</small></th><th>Après<small>${P.nb} obs.</small></th><th></th></tr></thead>
-    <tbody>${P.rows.map(row).join('')}</tbody></table>${recu ? '<p class="muted">Résultats de toutes tes observations, envoyés par le prof.</p>' : ''}
-    ${P.focus ? '' : '<p class="muted">Ton besoin prioritaire ne se voit pas directement dans le nuage : regarde aussi l\'avis de ton partenaire et du prof.</p>'}
-    ${P.fb < CFG.minFrappes ? `<p class="warn">⚠️ ${P.fb} frappes observées depuis ton choix : continue d'observer pour un résultat fiable.</p>` : ''}`;
+  const P = progData(C, O); if (!P) return '';
+  const row = ([k, a, b]) => { const I = IND[k]; if (!I) return ''; const d = b - a, good = !d ? '' : d * I.s > 0 ? 'up' : 'down';
+    return `<tr class="${k === P.focus ? 'focus' : ''}"><td>${k === P.focus ? '★ ' : ''}${esc(I.nom)}</td><td>${a} %</td><td><b>${b} %</b></td>
+      <td class="dl ${good}">${(d > 0 ? '+' : '') + d}${good === 'up' ? ' ▲' : good === 'down' ? ' ▼' : ''}</td></tr>`; };
+  return `<h3>📈 Progrès depuis le choix du besoin (${fdate(C.ref)})</h3><table class="prog"><thead><tr><th></th><th>Avant<small>${P.na} obs.</small></th><th>Après<small>${P.nb} obs.</small></th><th></th></tr></thead>
+    <tbody>${P.rows.map(row).join('')}</tbody></table>
+    ${P.fb < CFG.minFrappes ? `<p class="warn">⚠️ ${P.fb} frappes observées depuis le choix : continuer d'observer pour un résultat fiable.</p>` : ''}`;
 }
-function eloBlock(C){
-  const E = eloOf(C);
-  const prof = isProf();
-  return `<div class="btn-row">${prof ? modLink('elobad', '🏆 Lancer un match avec Elobad', 'primary') : ''}${modLink('nuage', '🔍 Observer avec le nuage')}</div>
-    ${E ? `<p class="muted">Elobad : ELO ${E.elo} · ${E.mj} match${E.mj > 1 ? 's' : ''}${C.ref ? ` dont ${E.after} depuis ${prof ? 'le choix du besoin' : 'ton choix'}` : ''}</p>` : ''}`;
+/* choix des besoins : un ou deux dans le panel (ou « Autre »), ★ = prioritaire */
+function needsModal(C){
+  let sel = C.bes.filter(id => besoinTxt(C, id)), prio = C.prio, autres = (C.autres || []).slice();
+  const sug = suggestions(stats(obsOf(C).flatMap(o => o.sh)));
+  const m = modal(`<h2>🧭 Mes besoins <small class="muted">un ou deux · touche l'étoile ☆ du prioritaire</small></h2><div id="nd-body"></div>
+    <div class="btn-row spread"><button class="btn ghost" data-x>Annuler</button><button class="btn primary keep-txt" data-ok>✓ Valider</button></div>`, { wide:true });
+  const chip = (id, txt) => `<button class="need-chip ${sel.includes(id) ? 'on' : ''} ${prio === id && sel.includes(id) ? 'prio' : ''} ${sug.includes(id) ? 'sug' : ''}" data-nd="${id}">
+      <span>${esc(txt)}</span>${sug.includes(id) ? '<em>repéré par le nuage</em>' : ''}${sel.includes(id) ? `<i data-star="${id}" title="Prioritaire">${prio === id ? '★' : '☆'}</i>` : ''}</button>`;
+  const draw = () => { m.querySelector('#nd-body').innerHTML = `<p class="nd-cnt">${sel.length} / ${MAXB} choisi${sel.length > 1 ? 's' : ''}</p>
+    ${Object.entries(FAM).map(([k, F]) => `<div class="fam-blk"><h3>${F.ico} ${esc(F.nom)}</h3><div class="need-list">${CFG.besoins.filter(b => b.fam === k).map(b => chip(b.id, b.txt)).join('')}</div></div>`).join('')}
+    <div class="fam-blk"><h3>✍️ Autre</h3><div class="need-list">${autres.map(b => chip(b.id, b.txt)).join('')}</div>
+      <div class="maison-row"><input id="nd-autre" placeholder="Écris ton besoin…" autocomplete="off"><button class="btn keep-txt" data-autre>➕ Autre</button></div></div>`; };
+  const tg = id => { const i = sel.indexOf(id);
+    if (i >= 0) { sel.splice(i, 1); if (prio === id) prio = sel[0] || null; }
+    else { if (sel.length >= MAXB) return toast(`${MAXB} besoins au plus : enlève-en un d'abord`); sel.push(id); if (!prio || !sel.includes(prio)) prio = id; }
+    draw(); };
+  m.addEventListener('click', e => {
+    const st = e.target.closest('[data-star]'); if (st) { prio = st.dataset.star; return draw(); }
+    const c = e.target.closest('[data-nd]'); if (c) return tg(c.dataset.nd);
+    if (e.target.closest('[data-autre]')) { const t = ($('#nd-autre').value || '').trim(); if (!t) return toast('Écris ton besoin');
+      if (sel.length >= MAXB) return toast(`${MAXB} besoins au plus : enlève-en un d'abord`);
+      const id = 'x' + rnd(4); autres.push({ id, txt:t }); tg(id); return; }
+    if (e.target.closest('[data-x]')) return closeModal();
+    if (e.target.closest('[data-ok]')) { if (!sel.length) return toast('Choisis au moins un besoin');
+      C.bes = sel; C.autres = autres.filter(a => sel.includes(a.id)); C.prio = sel.includes(prio) ? prio : sel[0];
+      if (!C.ref || C.refPrio !== C.prio) { C.ref = new Date().toISOString(); C.refPrio = C.prio; }
+      C.bu = C.u = Date.now(); save(); closeModal(); render(); toast('✓ Besoins enregistrés'); }
+  });
+  draw();
 }
 
-/* ---------------- Élève : envoi au prof / retour du prof ---------------- */
-const packCarnet = C => Object.assign({ c:C.c, n:C.n, bes:C.bes, autres:C.autres, prio:C.prio, ref:C.ref, refPrio:C.refPrio, sit:C.sit, real:C.real, journal:C.journal || {}, u:C.u, d:new Date().toISOString() },
-  !isProf() && C.prof && C.prof.d ? { pr:{ corr:C.prof.corr || '', sitc:C.prof.sitc || null, d:C.prof.d } } : {});
+/* ---------------- Élève : envoi au prof / réception ---------------- */
+/* la note de pertinence n'est jamais dans un paquet : seuls corrections, version corrigée et date du retour voyagent */
+const packCarnet = C => ({ c:C.c, n:C.n, bes:C.bes, autres:C.autres, prio:C.prio, ref:C.ref, refPrio:C.refPrio, bu:C.bu || 0, u:C.u, d:new Date().toISOString(),
+  sits:(C.sits || []).map(S => Object.assign({ id:S.id, data:S.data, d:S.d, u:S.u || 0, env:S.env || null, real:S.real || [], journal:S.journal || {} },
+    S.prof && S.prof.d ? { pr:{ corr:S.prof.corr || '', sitc:S.prof.sitc || null, d:S.prof.d } } : {})) });
+/* situations d'un paquet (les paquets d'avant la v2.0 n'en ont qu'une) */
+function sitsDe(r){
+  if (Array.isArray(r.sits)) return r.sits;
+  if (r.sit && r.sit.data) return [{ id:sitId0(r.sit), data:r.sit.data, d:r.sit.d, u:r.u || 0, env:r.env || null, real:r.real || [], journal:r.journal || {},
+    pr:r.pr || (r.pd ? { corr:r.corr || '', sitc:r.sitc || null, d:r.pd } : null) }];
+  return [];
+}
+/* fusion d'un paquet dans une fiche ; cote 'prof' : garde corrections et notes du prof ; cote 'eleve' : reçoit les retours */
+function mergeInto(C, r, cote){
+  migre(C);
+  if ((r.bu || r.u || 0) >= (C.bu || 0) && (r.bes || []).length) Object.assign(C, { bes:r.bes, autres:r.autres || [], prio:r.prio || null, ref:r.ref || null, refPrio:r.refPrio || r.prio || null, bu:r.bu || r.u || 0 });
+  sitsDe(r).forEach(x => {
+    let S = sitOf(C, x.id);
+    if (!S) { S = { id:x.id, data:x.data, d:x.d, u:x.u || 0, env:x.env || null, real:[], journal:{}, prof:{} }; C.sits.push(S); }
+    else if ((x.u || 0) > (S.u || 0)) { const ch = !memeSit(S.data, x.data); Object.assign(S, { data:x.data, d:x.d, u:x.u, env:x.env || S.env }); if (ch && cote === 'prof' && S.prof && S.prof.d) S.prof.nouv = true; }
+    else if (x.env && !S.env) S.env = x.env;
+    S.real = [...new Set((S.real || []).concat(x.real || []))].sort(); S.journal = Object.assign({}, S.journal, x.journal);
+    if (cote === 'eleve' && x.pr && (!S.prof || !S.prof.d || x.pr.d >= S.prof.d)) S.prof = { corr:x.pr.corr || '', sitc:x.pr.sitc || null, d:x.pr.d };
+  });
+  C.sits.sort((a, b) => String(a.d).localeCompare(String(b.d)));
+  C.u = Math.max(C.u || 0, r.u || 0);
+}
 async function afterSend(){
   const C = curCarnet(), area = $('#qr-area'); if (!C || !area) return;
   const payload = await encodePacket({ t:'C', app:CFG.id, list:[packCarnet(C)] });
@@ -412,17 +492,43 @@ async function afterSend(){
   showQRSeries(chunkQR(payload, 'C', 300), $('#qr-show'), `📤 ${esc(C.n)}`);
 }
 function afterReceive(){
-  startScan($('#scan-area'), ['V'], async p => { const n = mergeRetours(p); toast(n ? `✓ ${n} retour${n > 1 ? 's' : ''} du prof` : 'Aucun carnet de cette tablette dans ce QR'); go(curCarnet() ? 'carnet' : 'home'); return 'stop'; });
+  startScan($('#scan-area'), ['E', 'V'], async p => {
+    if (p && p.t === 'E') { const n = recevoirEtat(p); toast(n >= 0 ? `✓ État du cycle reçu · groupe « ${p.g} »` : 'QR d\'une autre appli', 4000); }
+    else { const n = mergeRetours(p); toast(n ? `✓ ${n} retour${n > 1 ? 's' : ''} du prof` : 'Aucune fiche de cette tablette dans ce QR'); }
+    go(curCarnet() ? 'carnet' : 'home'); return 'stop'; });
 }
 function mergeRetours(p){
   if (!p || p.app !== CFG.id || !Array.isArray(p.list)) return 0;
-  let n = 0;
-  p.list.forEach(r => { const C = carnet(r.c, r.n);
-    /* le carnet arrive aussi sur les tablettes de la classe : l'élève le retrouve sur n'importe laquelle */
-    if (!C.sit || (r.u && r.u >= (C.u || 0))) Object.assign(C, { bes:r.bes || [], autres:r.autres || [], prio:r.prio || null, ref:r.ref || null, sit:r.sit || null, real:[...new Set((C.real || []).concat(r.real || []))].sort(), journal:Object.assign({}, C.journal, r.journal), u:Math.max(C.u || 0, r.u || 0) });
-    C.prof = { corr:r.corr || '', sitc:r.sitc || null, d:r.pd || r.d }; C.prog = r.prog || null; n++; });
-  save(); return n;
+  p.list.forEach(r => mergeInto(carnet(r.c, r.n), r, 'eleve'));
+  save(); return p.list.length;
 }
+/* État du cycle (QR E du prof) : le groupe, les observations, la classe Elobad et ses matchs, les fiches avec les retours */
+function recevoirEtat(p){
+  if (!p || p.app !== CFG.id || !p.g) return -1;
+  const g = p.g, nu = readLS(MOD.nuage.cle) || {}; nu.roster = nu.roster || {}; nu.obs = nu.obs || {};
+  const L = (nu.roster[g] || []).map(x => typeof x === 'string' ? { n:x, s:'' } : x);
+  (p.roster || []).forEach(([n, s, nom, prenom]) => { const e = L.find(y => normName(y.n) === normName(n)); if (e) { if (s) e.s = s; } else L.push({ n, s:s || '' });
+    if (nom || prenom) ROOT.noms[normName(n)] = { nom:nom || '', prenom:prenom || '' }; });
+  nu.roster[g] = L.sort((a, b) => a.n.localeCompare(b.n, 'fr'));
+  (p.obs || []).forEach(a => { const o = unpackObs(a), cur = nu.obs[o.id]; if (!cur || (o.u || 0) > (cur.u || 0)) nu.obs[o.id] = Object.assign(o, { s:cur ? cur.s || Date.now() : Date.now() }); });
+  nu.seance = Object.assign({}, nu.seance || {}, { c:g, at:Date.now() });
+  localStorage.setItem(MOD.nuage.cle, JSON.stringify(nu));
+  if (p.elo && p.elo.cls) {
+    const db = Object.assign({ classes:{}, matches:[], masteryAwards:[], activeClassId:null, adminPassword:ROOT.pin || '0000' }, readLS(MOD.elobad.cle) || {});
+    /* la classe du prof remplace celle de la tablette (c'est le prof qui joue les matchs) */
+    Object.values(db.classes).filter(k => k.id === p.elo.cls.id || normName(k.name) === normName(g)).forEach(k => { delete db.classes[k.id];
+      db.matches = (db.matches || []).filter(m => m.classId !== k.id); db.masteryAwards = (db.masteryAwards || []).filter(a => a.classId !== k.id); });
+    db.classes[p.elo.cls.id] = p.elo.cls; db.matches = (db.matches || []).concat(p.elo.m || []); db.masteryAwards = (db.masteryAwards || []).concat(p.elo.aw || []);
+    db.activeClassId = p.elo.cls.id; localStorage.setItem(MOD.elobad.cle, JSON.stringify(db));
+  }
+  (p.carnets || []).forEach(r => mergeInto(carnet(r.c, r.n), r, 'eleve'));
+  ROOT.groupe = g; save(); staleMod('nuage', 'elobad', 'badsitu');
+  return (p.carnets || []).length;
+}
+/* observations : même format compact que le nuage de points */
+const packObs = o => [o.id, o.j, o.o, o.c, o.k, o.d, o.u, o.sh.map(s => [Math.round(s.x), Math.round(s.y), s.t, s.p ? 1 : 0, s.f || 0, s.a ?? 0, s.h ?? null]), o.fin || 0, o.sc || null, o.adv || ''];
+const unpackObs = a => Object.assign({ id:a[0], j:a[1], o:a[2], c:a[3], k:a[4], d:a[5], u:a[6], sh:a[7].map(s => ({ x:s[0], y:s[1], t:s[2], p:s[3], f:s[4], a:s[5], h:s[6] })) },
+  a[8] ? { fin:a[8] } : {}, a[9] ? { sc:a[9] } : {}, a[10] ? { adv:a[10] } : {});
 
 /* ---------------- Listes de classe : un seul import pour tout ----------------
    Fichier Excel ou CSV (export Pronote « Élève », ou colonnes Nom, Prénom, Sexe, Classe).
@@ -462,7 +568,8 @@ function ecrireClasses(by){
   let nb = 0;
   Object.entries(by).forEach(([c, L]) => {
     const cur = (nu.roster[c] || []).map(x => typeof x === 'string' ? { n:x, s:'' } : x);
-    L.forEach(x => { const e = cur.find(y => normName(y.n) === normName(x.n)); if (e) { if (x.s) e.s = x.s; } else { cur.push({ n:x.n, s:x.s }); nb++; } });
+    L.forEach(x => { if (x.nom || x.prenom) ROOT.noms[normName(x.n)] = { nom:x.nom || '', prenom:x.prenom || '' };
+      const e = cur.find(y => normName(y.n) === normName(x.n)); if (e) { if (x.s) e.s = x.s; } else { cur.push({ n:x.n, s:x.s }); nb++; } });
     nu.roster[c] = cur.sort((a, b) => a.n.localeCompare(b.n, 'fr'));
     let ec = Object.values(elo.classes).find(k => normName(k.name) === normName(c));
     if (!ec) { const id = uid('c'); ec = elo.classes[id] = { id, name:c, createdAt:Date.now(), students:[] }; }
@@ -471,7 +578,7 @@ function ecrireClasses(by){
     if (!elo.activeClassId) elo.activeClassId = ec.id;
   });
   localStorage.setItem(MOD.nuage.cle, JSON.stringify(nu)); localStorage.setItem(MOD.elobad.cle, JSON.stringify(elo));
-  staleMod('nuage', 'elobad'); return nb;
+  save(); staleMod('nuage', 'elobad'); return nb;
 }
 /* ---------------- Résultats Elobad d'un autre appareil (sauvegarde JSON d'Elobad) ----------------
    Fusion dans le groupe choisi, sans rien effacer : les élèves sont retrouvés par leur nom,
@@ -530,7 +637,7 @@ async function importEloResultats(f, groupe){
 }
 function viewClasses(){
   const R = NUAGE().roster || {}, elo = readLS(MOD.elobad.cle) || { classes:{} }, cls = Object.keys(R).sort((a, b) => a.localeCompare(b, 'fr'));
-  return `<div class="card"><h2>📥 Importer un groupe</h2><p>Export Pronote (liste d'élèves) ou fichier Excel / CSV avec les colonnes Nom, Prénom, Sexe. Un fichier = un groupe, que tu nommes (ex. « Vendredi ») : les élèves restent ensemble même s'ils viennent de plusieurs classes. Une seule fois : le groupe sert au carnet, au nuage de points et à Elobad.</p>
+  return `<div class="card"><h2>📥 Importer un groupe</h2><p>Export Pronote (liste d'élèves) ou fichier Excel / CSV avec les colonnes Nom, Prénom, Sexe. Un fichier = un groupe, que tu nommes (ex. « Vendredi ») : les élèves restent ensemble même s'ils viennent de plusieurs classes. Une seule fois : le groupe sert aux fiches des élèves, au nuage de points, à BadSitu et à Elobad.</p>
       <div class="btn-row"><label class="btn primary keep-txt">📥 Choisir le fichier<input type="file" accept=".xlsx,.xls,.ods,.csv,.txt" hidden data-action="importClasse"></label></div></div>
     <div class="card"><h2>👥 Groupes</h2>${cls.length ? `<table class="tbl suivi"><thead><tr><th>Groupe</th><th>Élèves</th><th>Elobad</th><th></th></tr></thead><tbody>
       ${cls.map(c => { const ec = Object.values(elo.classes || {}).find(k => normName(k.name) === normName(c));
@@ -560,88 +667,74 @@ async function importClasse(f){
     if (!nom || !nom.trim()) return;
     const by = { [nom.trim()]:list };
     const nb = ecrireClasses(by);
-    toast(`✓ Groupe « ${nom.trim()} » · ${list.length} élèves (${nb} nouveaux) · carnet, nuage et Elobad`, 4000);
+    toast(`✓ Groupe « ${nom.trim()} » · ${list.length} élèves (${nb} nouveaux) · fiches, nuage, BadSitu et Elobad`, 4000);
     setGroupe(Object.keys(by)[0]); render();
   } catch(e) { toast('⚠️ ' + e.message, 3500); }
 }
 
 /* ---------------- Enseignant ---------------- */
 function viewProfHome(){
-  const cls = classes(), c = groupeActif();
-  const L = c ? eleves(c).map(n => carnet(c, n, false) || { c, n, vide:true }) : [];
-  const nb = Object.values(ROOT.carnets).length, aCorr = Object.values(ROOT.carnets).filter(C => C.sit && !(C.prof && C.prof.d)).length;
-  return `<div class="home home-l">
+  const c = groupeActif(), L = c ? eleves(c) : [], lab = courts(L), all = Object.values(ROOT.carnets);
+  const aCorr = all.filter(C => !C.aRanger).reduce((t, C) => t + aCorriger(C), 0), A = all.filter(C => C.aRanger);
+  const T = (ico, nom, sub, act, cls) => `<button class="tile big ${cls}" ${act}><span class="ico">${ico}</span><span>${nom}</span><small>${sub}</small></button>`;
+  const fiche = (n, l) => { const C = carnet(c, n, false), O = obsOf(C || { c, n }).length, E = C ? eloOf(C) : eloOf({ c, n }), k = C ? aCorriger(C) : 0;
+    return `<button class="eleve-card ${k ? 'todo' : ''}" data-action="openCarnet" data-c="${esc(c)}" data-n="${esc(n)}"><b>${esc(l)}</b><span class="ec-n">${esc(n)}</span>
+      <span class="ec-b">${C && C.prio ? '★ ' + esc(besoinTxt(C, C.prio)) : '<i>pas de besoin</i>'}</span>
+      <span class="ec-k"><span title="Observations">🔍 ${O}</span><span title="Situations">✏️ ${C ? C.sits.length : 0}${k ? ` <em>${k} à corriger</em>` : ''}</span><span title="ELO">🏆 ${E ? E.elo : '–'}</span></span></button>`; };
+  return `<div class="wide">
+    <div class="tiles">
+      ${T('🏆', 'Elobad', 'Lancer le tournoi', 'data-action="tab" data-k="elobad"', 't-elobad')}
+      ${T('✏️', 'BadSitu', 'Voir une situation d\'élève ou en projeter une', 'data-action="tab" data-k="badsitu"', 't-badsitu')}
+      ${T('🔍', 'Nuage de points', 'Observations et statistiques', 'data-action="tab" data-k="nuage"', 't-nuage')}
+      ${T('📲', 'État du cycle', 'Envoyer aux tablettes par QR', 'data-action="go" data-view="pCycle"', 't-cycle')}</div>
+    ${A.length ? `<div class="card ranger"><h3>⚠️ ${A.length} travail${A.length > 1 ? 'x' : ''} à ranger</h3><p class="muted">Le nom tapé ne correspond à aucun élève de tes groupes : touche le travail et choisis l'élève.</p>
+      <div class="names">${A.map(C => `<button class="name-btn" data-action="ranger" data-c="${esc(C.c)}" data-n="${esc(C.n)}">« ${esc(C.n)} »<small>${esc(C.c || 'sans groupe')}${C.sits.length ? ' · ' + esc(C.sits[C.sits.length - 1].data.title || 'situation') : ''}</small></button>`).join('')}</div></div>` : ''}
+    <div class="card"><div class="card-h"><h2>📋 Fiches des élèves${c ? ` · ${esc(c)}` : ''}</h2>${aCorr ? `<span class="pill-todo">✎ ${aCorr} situation${aCorr > 1 ? 's' : ''} à corriger</span>` : ''}${grpChips()}</div>
+      ${L.length ? `<div class="eleves">${L.map((n, i) => [n, lab[i]]).sort((a, b) => a[1].localeCompare(b[1], 'fr')).map(([n, l]) => fiche(n, l)).join('')}</div>`
+        : '<p class="muted">Aucun élève : importe ton groupe (👥 Groupes ci-dessous).</p>'}</div>
     <div class="menu-grid wide5">
       <label class="menu-btn hl"><span class="ico">📂</span>Importer les travaux Pronote<input type="file" accept=".pdf,application/pdf,.json,application/json" multiple hidden data-action="importTravaux"></label>
       <button class="menu-btn" data-action="go" data-view="pRecup"><span class="ico">📥</span>Récupérer par QR</button>
-      <button class="menu-btn" data-action="go" data-view="pRetours" ${nb ? '' : 'disabled'}><span class="ico">📲</span>Envoyer les retours</button>
-      <button class="menu-btn" data-action="exportCsv" ${nb ? '' : 'disabled'}><span class="ico">📄</span>Export tableur</button>
       <button class="menu-btn hl" data-action="go" data-view="pClasses"><span class="ico">👥</span>Groupes</button>
+      <button class="menu-btn" data-action="exportCsv" ${all.length ? '' : 'disabled'}><span class="ico">📄</span>Export tableur</button>
       <button class="menu-btn" data-action="go" data-view="pReglages"><span class="ico">⚙️</span>Réglages</button></div>
-    ${(() => { const A = Object.values(ROOT.carnets).filter(C => C.aRanger); return A.length ? `<div class="card ranger"><h3>⚠️ ${A.length} travail${A.length > 1 ? 'x' : ''} à ranger</h3><p class="muted">Le nom tapé ne correspond à aucun élève de tes groupes : touche le travail et choisis l'élève.</p>
-      <div class="names">${A.map(C => `<button class="name-btn" data-action="ranger" data-c="${esc(C.c)}" data-n="${esc(C.n)}">« ${esc(C.n)} »<small>${esc(C.c || 'sans groupe')}${C.sit ? ' · ' + esc(C.sit.data.title || 'situation') : ''}</small></button>`).join('')}</div></div>` : ''; })()}
-    ${aCorr ? `<div class="card warn-card">✎ ${aCorr} situation${aCorr > 1 ? 's' : ''} à regarder.</div>` : ''}
-    <div class="card"><h2>📋 Carnets de la classe</h2>
-      ${cls.length > 1 ? `<div class="chips">${cls.map(x => `<button class="chip ${x === c ? 'on' : ''}" data-action="pickCls" data-c="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
-      ${L.length ? `<div class="scroll-x"><table class="tbl suivi"><thead><tr><th>Élève</th>${ETAPES.map((e, i) => `<th title="${esc(e.nom)}">${i + 1}${e.ico}</th>`).join('')}<th>Besoin prioritaire</th><th>Pertinence</th></tr></thead><tbody>
-        ${L.map(C => { const e = C.vide ? (obsOf(C).length ? 2 : 1) : etape(C), p = !C.vide && C.prof && C.prof.pert ? PERT.find(x => x.v === C.prof.pert) : null;
-          return `<tr data-action="openCarnet" data-c="${esc(C.c)}" data-n="${esc(C.n)}" class="clk"><td><b>${esc(C.n)}</b></td>${ETAPES.map((x, i) => `<td class="cst">${i + 1 < e ? '✓' : i + 1 === e ? '●' : ''}</td>`).join('')}
-            <td>${C.vide ? '' : esc(besoinTxt(C, C.prio))}</td><td>${p ? `<span class="pert-badge" style="background:${p.c}">${esc(p.nom)}</span>` : C.sit ? '<span class="muted">à noter</span>' : ''}</td></tr>`; }).join('')}
-        </tbody></table></div>` : '<p class="muted">Aucun élève : importe la liste de classe dans le nuage de points, ou récupère les carnets des tablettes.</p>'}</div>
-    <div class="card"><h3>Les outils du cycle</h3>${modBtns()}</div>${backupReminder()}</div>`;
+    ${backupReminder()}</div>`;
 }
-function viewProfCarnet(C){
-  const O = obsOf(C), st = stats(O.flatMap(o => o.sh)), P = C.prof || {}, bsc = bsCurrent();
-  const sitShown = C.sit ? C.sit.data : null;
-  return `<div class="carnet">${frise(etape(C))}
-    <div class="btn-row" style="margin:0 0 10px">${C.aRanger ? '<span class="warn">⚠️ Nom inconnu dans tes groupes.</span>' : ''}<button class="btn keep-txt" data-action="ranger" data-c="${esc(C.c)}" data-n="${esc(C.n)}">🔀 Ce travail n'est pas à ${esc(C.n)} : le rattacher à un autre élève</button></div>
-    <section class="step now"><div class="step-h"><span class="stp-i">🔍</span><h2>Diagnostic</h2></div><div class="step-b">
-      ${O.length ? `<p>${O.length} observation${O.length > 1 ? 's' : ''} du jeu de l'élève.</p>${kpiRow(st)}` : '<p class="muted">Aucune observation de cet élève dans le nuage de points de cette tablette.</p>'}</div></section>
-    <section class="step now"><div class="step-h"><span class="stp-i">🧭</span><h2>Besoins</h2></div><div class="step-b">
-      ${C.prio ? `<div class="prio-box">★ <b>${esc(besoinTxt(C, C.prio))}</b><small>${esc((FAM[besoinFam(C, C.prio)] || { nom:'Autre' }).nom)} · le ${fdate(C.ref)}</small></div>
-        ${C.bes.filter(id => id !== C.prio).length ? `<p class="muted">Autres : ${C.bes.filter(id => id !== C.prio).map(id => esc(besoinTxt(C, id))).join(' · ')}</p>` : ''}` : '<p class="muted">Pas encore de besoin choisi.</p>'}</div></section>
-    <section class="step now"><div class="step-h"><span class="stp-i">✏️</span><h2>Situation de l'élève</h2></div><div class="step-b">
-      ${sitShown ? sitCard(sitShown, `Écrite par l'élève · reçue le ${fdate(C.sit.d)}`) + `<div class="btn-row"><button class="btn keep-txt" data-action="profOpenSit">👁 Voir et corriger dans BadSitu</button>
-        ${!bsVide(bsc) && JSON.stringify(bsc) !== JSON.stringify(sitShown) ? `<button class="btn keep-txt" data-action="profJoinSit">📎 Joindre ma version corrigée (« ${esc(bsc.title || 'situation en cours')} »)</button>` : ''}</div>
-        ${P.sitc ? sitCard(P.sitc, '✎ Version corrigée jointe') + '<div class="btn-row"><button class="btn keep-txt" data-action="profDropSitc">✕ Retirer la version corrigée</button></div>' : ''}`
-        : '<p class="muted">Pas encore de situation reçue.</p>'}</div></section>
-    <section class="step now"><div class="step-h"><span class="stp-i">🧑‍🏫</span><h2>Mon retour</h2></div><div class="step-b">
-      <label class="lbl">Corrections et conseils (vus par l'élève)</label>
-      <textarea id="corr" rows="4" placeholder="Ex. Ajoute une zone cible au fond, 10 volants par série…">${esc(P.corr || '')}</textarea>
-      <label class="lbl">Pertinence de la situation <span class="muted">· ne s'affiche jamais chez l'élève</span></label>
-      <div class="pert-row">${PERT.map(p => `<button class="pert-btn ${P.pert === p.v ? 'on' : ''}" style="--pc:${p.c}" data-action="setPert" data-v="${p.v}">${esc(p.nom)}</button>`).join('')}</div>
-      <div class="btn-row"><button class="btn primary keep-txt" data-action="saveRetour">✓ Enregistrer mon retour</button>${P.d ? `<span class="muted">Enregistré le ${fdateH(P.d)}</span>` : ''}</div></div></section>
-    <section class="step now"><div class="step-h"><span class="stp-i">📈</span><h2>Entraînement et progrès</h2></div><div class="step-b">
-      ${C.real.length ? `<p><b>Séances de l'élève</b></p>${journalHtml(C)}` : '<p>Situation pas encore réalisée.</p>'}${progres(C, O)}${eloBlock(C)}</div></section></div>`;
+/* ---------------- État du cycle : prof → tablettes élèves (QR E) ---------------- */
+function etatCycle(){
+  const g = groupeActif(), nu = NUAGE(), R = (nu.roster[g] || []).map(x => typeof x === 'string' ? { n:x, s:'' } : x), noms = new Set(R.map(x => normName(x.n)));
+  const db = readLS(MOD.elobad.cle) || { classes:{} }, ec = Object.values(db.classes || {}).find(k => normName(k.name) === normName(g));
+  const avecObs = UI.cycleObs !== false;
+  return { t:'E', app:CFG.id, g, d:new Date().toISOString(),
+    roster:R.map(x => { const p = nomPrenom(x.n, db); return [x.n, x.s || '', p.nom, p.prenom]; }),
+    elo:ec ? { cls:ec, m:(db.matches || []).filter(m => m.classId === ec.id), aw:(db.masteryAwards || []).filter(a => a.classId === ec.id) } : null,
+    obs:avecObs ? Object.values(nu.obs || {}).filter(o => o.sh && o.sh.length && (o.c === g || noms.has(normName(o.j)))).map(packObs) : [],
+    carnets:Object.values(ROOT.carnets).filter(C => !C.aRanger && (C.c === g || noms.has(normName(C.n)))).map(packCarnet) };
 }
-function viewRetours(){
-  const L = Object.values(ROOT.carnets).filter(C => C.prof && C.prof.d);
-  return `<div class="card"><p>${L.length} retour${L.length > 1 ? 's' : ''} prêt${L.length > 1 ? 's' : ''}. Chaque tablette élève touche « 📷 Recevoir le retour du prof » dans le carnet : elle garde les retours de ses élèves. La note de pertinence n'est jamais envoyée.</p><div id="qr-area"></div></div>`;
+function viewCycle(){
+  const g = groupeActif(); if (!g) return '<div class="card"><p>Importe d\'abord un groupe (👥 Groupes).</p></div>';
+  const E = etatCycle();
+  return `<div class="wide"><div class="card"><h2>📲 État du cycle · ${esc(g)}</h2>
+    <p>${E.roster.length} élèves · ${E.elo ? E.elo.m.length : 0} match${E.elo && E.elo.m.length > 1 ? 's' : ''} Elobad · ${E.carnets.length} fiche${E.carnets.length > 1 ? 's' : ''} (besoins, situations, tes retours) · ${E.obs.length} observation${E.obs.length > 1 ? 's' : ''}</p>
+    <p class="muted">Sur chaque tablette élève : 🏠 Accueil → « 📷 Recevoir l'état du cycle », puis viser les QR qui défilent. Les notes de pertinence ne sont jamais envoyées.</p>
+    <label class="tg-row"><input type="checkbox" id="cy-obs" ${UI.cycleObs !== false ? 'checked' : ''} data-action="cycleObs"> Envoyer aussi les dessins des observations (plus de QR)</label>
+    <div id="qr-area"></div></div></div>`;
 }
-async function afterRetours(){
-  const L = Object.values(ROOT.carnets).filter(C => C.prof && C.prof.d), area = $('#qr-area');
-  if (!L.length || !area) return;
-  const payload = await encodePacket({ t:'V', app:CFG.id, list:L.map(C => Object.assign(packCarnet(C), { corr:C.prof.corr || '', sitc:C.prof.sitc || null, pd:C.prof.d, prog:progData(C, obsOf(C)) })) });
-  showQRSeries(chunkQR(payload, 'V', 300), area, '📲 Retours du prof');
+async function afterCycle(){
+  const area = $('#qr-area'); if (!area || !groupeActif()) return;
+  const payload = await encodePacket(etatCycle());
+  showQRSeries(chunkQR(payload, 'E', 600), area, '📲 État du cycle');
 }
 function recupList(){
-  const L = Object.values(ROOT.carnets).filter(C => C.sit).sort((a, b) => b.u - a.u).slice(0, 12);
+  const L = Object.values(ROOT.carnets).filter(C => C.sits.length).sort((a, b) => b.u - a.u).slice(0, 12);
   return L.length ? `<div class="names">${L.map(C => `<span class="name-btn has">${esc(C.n)}<small>${esc(C.c)}</small></span>`).join('')}</div>` : '';
 }
 function afterRecup(){
   const l = $('#recup-list'); if (l) l.innerHTML = recupList();
-  startScan($('#scan-area'), ['C'], async p => { const n = mergeCarnets(p); toast(`✓ ${n} carnet${n > 1 ? 's' : ''}`); const l = $('#recup-list'); if (l) l.innerHTML = recupList(); return 'continue'; });
+  startScan($('#scan-area'), ['C'], async p => { const n = mergeCarnets(p); toast(`✓ ${n} fiche${n > 1 ? 's' : ''}`); const l = $('#recup-list'); if (l) l.innerHTML = recupList(); return 'continue'; });
 }
-/* élève : son PDF (ou fichier) recrée son carnet, avec le retour du prof s'il y était (jamais de note) */
-function mergeEleve(p){
-  let n = 0;
-  p.list.forEach(r => { const C = carnet(r.c, r.n);
-    if (!C.u || !r.u || r.u >= C.u || !C.sit) Object.assign(C, { bes:r.bes || [], autres:r.autres || [], prio:r.prio || null, ref:r.ref || null, refPrio:r.refPrio || r.prio || null, sit:r.sit || null, u:r.u || Date.now() });
-    C.real = [...new Set((C.real || []).concat(r.real || []))].sort(); C.journal = Object.assign({}, C.journal, r.journal);
-    if (r.pr && (!C.prof || !C.prof.d || r.pr.d > C.prof.d)) C.prof = { corr:r.pr.corr || '', sitc:r.pr.sitc || null, d:r.pr.d };
-    n++; });
-  save(); return n;
-}
+/* élève : son PDF (ou fichier) recrée sa fiche, avec les retours du prof s'ils y étaient (jamais de note) */
+function mergeEleve(p){ p.list.forEach(r => mergeInto(carnet(r.c, r.n), r, 'eleve')); save(); return p.list.length; }
 /* l'élève tape sa classe à la maison (« 2nde4 », « 2de 4 »…) : on le retrouve d'abord par son nom dans les listes */
 /* nom écrit dans l'autre ordre (« Léa Martin » pour « Martin Léa ») */
 const inverse = n => { const w = normName(n).split(' '); return w.length < 2 ? normName(n) : w.slice(1).concat(w[0]).join(' '); };
@@ -661,7 +754,7 @@ function carnetProf(c, n){
   const h = hits.length === 1 ? hits[0] : hits.find(([x]) => simple(x) === simple(c));
   if (h) return carnet(h[0], h[1]);
   /* 4. inconnu : fiche « à ranger », l'enseignant la rattache lui-même */
-  const C = carnet(c, n); if (!C.sit && !C.prio) C.aRanger = true; return C;
+  const C = carnet(c, n); if (!C.sits.length && !C.prio) C.aRanger = true; return C;
 }
 /* tous les élèves connus (groupes + fiches), pour rattacher un travail */
 function tousEleves(){
@@ -678,10 +771,9 @@ function distance(a, b){ a = normName(a); b = normName(b); const d = Array.from(
 /* l'enseignant rattache la fiche src à l'élève (c, n) : le travail suit, rien n'est perdu */
 function rattacher(src, c, n){
   const kSrc = keyOf(src.c, src.n), kDst = keyOf(c, n); if (kSrc === kDst) { delete src.aRanger; save(); return src; }
-  const D = ROOT.carnets[kDst] || carnet(c, n), vide = x => !x.sit && !x.prio && !(x.real || []).length;
-  if (vide(D) || (src.u || 0) >= (D.u || 0)) ['bes', 'autres', 'prio', 'ref', 'refPrio', 'sit', 'env', 'u'].forEach(k => { if (src[k] != null) D[k] = src[k]; });
-  D.real = [...new Set((D.real || []).concat(src.real || []))].sort(); D.journal = Object.assign({}, src.journal, D.journal);
-  if (src.prof && src.prof.d && !(D.prof && D.prof.d)) D.prof = src.prof;
+  const D = ROOT.carnets[kDst] || carnet(c, n);
+  mergeInto(D, packCarnet(src), 'prof');
+  src.sits.forEach(S => { const T = sitOf(D, S.id); if (T && S.prof && (S.prof.d || S.prof.pert) && !(T.prof && T.prof.d)) T.prof = S.prof; });
   delete D.aRanger; delete ROOT.carnets[kSrc];
   ROOT.alias = ROOT.alias || {}; ROOT.alias[kSrc] = kDst; ROOT.alias['|' + normName(src.n)] = kDst;   // les prochains travaux de ce nom iront au même endroit
   Object.keys(ROOT.alias).forEach(k => { if (ROOT.alias[k] === kSrc) ROOT.alias[k] = kDst; });
@@ -702,18 +794,14 @@ function choisirEleve(src){
   m.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const e = L.find(x => keyOf(x.c, x.n) === b.dataset.k); closeModal();
     const D = rattacher(src, e.c, e.n); UI.key = keyOf(D.c, D.n); go(UI.view === 'carnet' ? 'carnet' : 'home'); toast(`✓ Travail rattaché à ${e.n}`); });
 }
-/* fusion côté prof : les champs de l'élève sont remplacés, les champs du prof (corrections, pertinence) sont gardés */
+/* fusion côté prof : besoins et situations de l'élève mis à jour, corrections et notes du prof gardées */
 function mergeCarnets(p){
   if (!p || p.app !== CFG.id || !Array.isArray(p.list)) return 0;
-  p.list.forEach(r => { const C = carnetProf(r.c, r.n);
-    if (C.u && r.u && C.u > r.u && C.sit && !r.sit) return;
-    const changed = JSON.stringify(C.sit) !== JSON.stringify(r.sit);
-    Object.assign(C, { bes:r.bes || [], autres:r.autres || [], prio:r.prio || null, ref:r.ref || null, refPrio:r.refPrio || r.prio || null, sit:r.sit || null, real:[...new Set((C.real || []).concat(r.real || []))].sort(), journal:Object.assign({}, C.journal, r.journal), u:Date.now() });
-    if (changed && C.prof && C.prof.d) C.prof.nouv = true; });
+  p.list.forEach(r => mergeInto(carnetProf(r.c, r.n), r, 'prof'));
   save(); return p.list.length;
 }
 function viewReglages(){
-  return `<div class="card"><h2>💾 Sauvegarde</h2><p>Les carnets, corrections et notes de pertinence restent sur cette tablette : sauvegarde-les régulièrement.</p>
+  return `<div class="card"><h2>💾 Sauvegarde</h2><p>Les fiches, corrections et notes de pertinence restent sur cette tablette : sauvegarde-les régulièrement.</p>
       <div class="btn-row"><button class="btn primary keep-txt" data-action="backup">💾 Sauvegarder</button><label class="btn keep-txt">📂 Restaurer<input type="file" accept=".json,application/json" hidden data-action="restore"></label></div></div>
     <div class="card"><h2>🔒 Code enseignant</h2><p>Un seul code pour toute l'appli : il sert aussi au nuage de points et à l'administration d'Elobad, qui s'ouvrent directement en mode prof quand l'appli est déverrouillée.</p><div class="btn-row"><button class="btn keep-txt" data-action="setPin">✎ Changer le code</button></div></div>
     <div class="card"><h2>ℹ️ Versions</h2><table class="tbl suivi"><tbody><tr><td><b>Badminton</b> (l'appli)</td><td>v${esc(APP_VERSION)}</td><td></td></tr>
@@ -721,22 +809,24 @@ function viewReglages(){
         return `<tr><td>${M.ico} ${esc(M.nom)}</td><td>${V.version ? 'v' + esc(V.version) : '<span class="muted">pas de numéro</span>'}</td><td class="muted">${V.date ? 'copie du ' + esc(V.date.split('-').reverse().join('/')) + ' · ' + esc(V.commit) : ''}</td></tr>`; }).join('')}</tbody></table></div>
     <div class="card"><h2>🔄 Mise à jour</h2><p>L'appli se met à jour toute seule quand la tablette est connectée. Si une ancienne version reste affichée, ce bouton vide la mémoire cache (les données des élèves sont gardées) et recharge la dernière version.</p>
       <div class="btn-row"><button class="btn keep-txt" data-action="forceMaj">🔄 Forcer la mise à jour</button></div></div>
-    <div class="card"><h2>🗑 Carnets</h2><div class="btn-row"><button class="btn red keep-txt" data-action="wipe">🗑 Effacer tous les carnets de la tablette</button></div></div>`;
+    <div class="card"><h2>🗑 Fiches</h2><div class="btn-row"><button class="btn red keep-txt" data-action="wipe">🗑 Effacer toutes les fiches de la tablette</button></div></div>`;
 }
 function backupReminder(){
   if (!Object.keys(ROOT.carnets).length) return '';
   const last = ROOT.lastBackup ? Math.round((Date.now() - ROOT.lastBackup) / 864e5) : null;
   if (last != null && last < 7) return '';
-  return `<div class="card warn-card">💾 ${last == null ? 'Aucune sauvegarde des carnets.' : `Dernière sauvegarde il y a ${last} jours.`} <button class="btn keep-txt" data-action="backup">💾 Sauvegarder</button></div>`;
+  return `<div class="card warn-card">💾 ${last == null ? 'Aucune sauvegarde des fiches.' : `Dernière sauvegarde il y a ${last} jours.`} <button class="btn keep-txt" data-action="backup">💾 Sauvegarder</button></div>`;
 }
 function exportCsv(){
-  const rows = [['Classe', 'Élève', 'Besoin prioritaire', 'Famille', 'Autres besoins', 'Situation', 'Forme', 'Corrections', 'Pertinence (1-5)', 'Pertinence', 'Réalisée (fois)', 'Choix du besoin']];
-  Object.values(ROOT.carnets).sort((a, b) => (a.c + a.n).localeCompare(b.c + b.n, 'fr')).forEach(C => { const P = C.prof || {}, p = PERT.find(x => x.v === P.pert);
-    rows.push([C.c, C.n, besoinTxt(C, C.prio), (FAM[besoinFam(C, C.prio)] || { nom:C.prio ? 'Autre' : '' }).nom, C.bes.filter(id => id !== C.prio).map(id => besoinTxt(C, id)).join(' / '),
-      C.sit ? C.sit.data.title || '' : '', C.sit ? FORMES[C.sit.data.workKey] || '' : '', P.corr || '', P.pert || '', p ? p.nom : '', C.real.length, C.ref ? fdate(C.ref) : '']); });
+  const rows = [['Groupe', 'Élève', 'Besoin prioritaire', 'Catégorie', 'Autre besoin', 'Situation', 'Forme', 'Écrite le', 'Corrections', 'Pertinence (1-5)', 'Pertinence', 'Réalisée (fois)', 'Choix du besoin']];
+  Object.values(ROOT.carnets).sort((a, b) => (a.c + a.n).localeCompare(b.c + b.n, 'fr')).forEach(C => {
+    const base = [C.c, C.n, besoinTxt(C, C.prio), (FAM[besoinFam(C, C.prio)] || { nom:C.prio ? 'Autre' : '' }).nom, C.bes.filter(id => id !== C.prio).map(id => besoinTxt(C, id)).join(' / ')];
+    if (!C.sits.length) rows.push(base.concat(['', '', '', '', '', '', '', C.ref ? fdate(C.ref) : '']));
+    C.sits.forEach(S => { const P = S.prof || {}, p = PERT.find(x => x.v === P.pert);
+      rows.push(base.concat([S.data.title || '', FORMES[S.data.workKey] || '', fdate(S.d), P.corr || '', P.pert || '', p ? p.nom : '', (S.real || []).length, C.ref ? fdate(C.ref) : ''])); }); });
   const csv = '\ufeff' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }));
-  a.download = `carnets-badminton-${new Date().toISOString().slice(0, 10)}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  a.download = `fiches-badminton-${new Date().toISOString().slice(0, 10)}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 
 /* ---------------- Travail rendu sur Pronote : PDF lisible + carnet caché dedans ----------------
@@ -773,10 +863,10 @@ async function captureSituation(sit){
   } catch(e) { console.warn('Capture du terrain impossible', e); return null; }
   finally { fr.remove(); if (avant == null) localStorage.removeItem(key); else localStorage.setItem(key, avant); }
 }
-async function rendrePDF(C){
-  if (!C || !C.sit) return;
+async function rendrePDF(C, S){
+  if (!C || !S) return;
   if (!window.jspdf) return toast('⚠️ Outil PDF absent : recharge l\'appli avec une connexion');
-  const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' }), W = 210, M = 16, s = C.sit.data, P = C.prof || {};
+  const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' }), W = 210, M = 16, s = S.data, P = S.prof || {};
   const ascii = t => String(t || '').replace(/[’]/g, "'").replace(/[«»]/g, '"').replace(/[–—]/g, '-').replace(/[^\x20-\xFF\n]/g, '');
   let y = 0;
   doc.setFillColor(0, 0, 145); doc.rect(0, 0, W, 26, 'F');
@@ -786,9 +876,8 @@ async function rendrePDF(C){
   const bloc = (titre, txt, size = 11) => { if (!txt) return; doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(0, 0, 145); doc.text(ascii(titre), M, y); y += 6;
     doc.setFont('helvetica', 'normal'); doc.setFontSize(size); doc.setTextColor(10, 22, 51);
     const L = doc.splitTextToSize(ascii(txt), W - 2 * M); if (y + L.length * 5.2 > 280) { doc.addPage(); y = 20; } doc.text(L, M, y); y += L.length * 5.2 + 5; };
-  const fam = FAM[besoinFam(C, C.prio)];
-  bloc('Mon besoin prioritaire', besoinTxt(C, C.prio) + (fam ? `  (${fam.nom})` : ''), 13);
-  const autres = C.bes.filter(id => id !== C.prio).map(id => '- ' + besoinTxt(C, id)).join('\n'); bloc('Mes autres besoins', autres);
+  const B = C.bes.filter(id => besoinTxt(C, id));
+  bloc(B.length > 1 ? 'Mes besoins' : 'Mon besoin', B.map(id => (id === C.prio && B.length > 1 ? '* ' : '- ') + besoinTxt(C, id) + ((FAM[besoinFam(C, id)] || {}).nom ? `  (${FAM[besoinFam(C, id)].nom})` : '') + (id === C.prio && B.length > 1 ? '  - prioritaire' : '')).join('\n'), 12);
   doc.setDrawColor(31, 141, 107); doc.setLineWidth(.6); doc.line(M, y - 2, W - M, y - 2); y += 4;
   bloc('Titre de la situation', s.title || 'Situation sans titre', 13);
   bloc('Forme de travail', (FORMES[s.workKey] || s.workKey || '') + ((s.shots || []).length ? `  -  ${s.shots.length} frappes` : ''));
@@ -797,21 +886,21 @@ async function rendrePDF(C){
   if (img) { const h = (W - 2 * M) * 840 / 1500; if (y + h > 282) { doc.addPage(); y = 20; }
     doc.addImage(img, 'JPEG', M, y, W - 2 * M, h); doc.setDrawColor(200, 210, 224); doc.setLineWidth(.3); doc.rect(M, y, W - 2 * M, h); y += h + 7; }
   bloc('But', s.goal); bloc('Dispositif et consignes', s.deviceText); bloc('Critère de réussite', s.success);
-  if (C.real.length) bloc('Mes séances', C.real.map(d => { const e = (C.journal || {})[d] || {}, Rr = REUSSITE[e.r];
+  if ((S.real || []).length) bloc('Mes séances', S.real.map(d => { const e = (S.journal || {})[d] || {}, Rr = REUSSITE[e.r];
     return `- ${fdate(d)}${Rr ? ' : ' + Rr.t : ''}${e.res ? ' (' + e.res + ')' : ''}${e.t ? ' - ' + e.t : ''}`; }).join('\n'));
   if (P.corr) bloc('Corrections du professeur', P.corr);
   doc.setFontSize(9); doc.setTextColor(91, 100, 120);
-  doc.setPage(1); doc.text(ascii('Fichier à rendre dans Pronote (Travail à faire). La situation complète est dans ce PDF : dans l\'appli Badminton, « Ouvrir mon PDF » la fait revivre dans BadSitu.'), M, 290, { maxWidth:W - 2 * M });
+  doc.setPage(1); doc.text(ascii('Fichier à rendre dans Pronote (Travail à faire). Ta fiche complète est dans ce PDF : dans l\'appli Badminton, « Ouvrir mon PDF » la fait revivre.'), M, 290, { maxWidth:W - 2 * M });
   const payload = await encodePacket({ t:'C', app:CFG.id, list:[packCarnet(C)] });
-  doc.setProperties({ title:ascii(`Situation badminton - ${C.n}`), subject:'Badminton - carnet de l\'élève', author:ascii(C.n), creator:'Badminton (N\'EPS)', keywords:PDF_TAG + payload });
-  const name = `situation-badminton-${normName(C.n).replace(/[^a-z0-9]+/g, '-')}.pdf`;
-  const blob = doc.output('blob');
+  doc.setProperties({ title:ascii(`Situation badminton - ${C.n}`), subject:'Badminton - fiche de l\'élève', author:ascii(C.n), creator:'Badminton (N\'EPS)', keywords:PDF_TAG + payload });
+  const name = `situation-badminton-${normName(C.n).replace(/[^a-z0-9]+/g, '-')}${C.sits.length > 1 ? '-' + (C.sits.indexOf(S) + 1) : ''}.pdf`;
+  const blob = doc.output('blob'), fini = () => { S.env = new Date().toISOString(); C.u = Date.now(); save(); render(); };
   try { const f = new File([blob], name, { type:'application/pdf' });
-    if (navigator.canShare && navigator.canShare({ files:[f] }) && matchMedia('(pointer:coarse)').matches) { await navigator.share({ files:[f], title:name }); C.env = new Date().toISOString(); save(); render(); return; } } catch(e) { if (e && e.name === 'AbortError') return; }
+    if (navigator.canShare && navigator.canShare({ files:[f] }) && matchMedia('(pointer:coarse)').matches) { await navigator.share({ files:[f], title:name }); return fini(); } } catch(e) { if (e && e.name === 'AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-  C.env = new Date().toISOString(); save(); render(); toast('📄 PDF prêt : dépose-le dans Pronote');
+  fini(); toast('📄 PDF prêt : dépose-le dans Pronote');
 }
-/* import côté prof : PDF rendus (un ou plusieurs) ou fichiers carnet .json */
+/* import : PDF rendus (un ou plusieurs) ou fichiers fiche .json ; prof → fiches des élèves, élève → sa fiche */
 async function importTravaux(files){
   let ok = 0, ko = [], last = null;
   for (const f of files) {
@@ -819,14 +908,14 @@ async function importTravaux(files){
       let p = null;
       if (/\.json$/i.test(f.name) || f.type.includes('json')) p = JSON.parse(await f.text());
       else { const txt = new TextDecoder('latin1').decode(await f.arrayBuffer()), i = txt.indexOf(PDF_TAG);
-        if (i < 0) throw new Error('pas de carnet'); const m = txt.slice(i + PDF_TAG.length).match(/^[0-9A-Z $%*+\-.\/:]+/); p = await decodePacket(m[0]); }
+        if (i < 0) throw new Error('pas de fiche'); const m = txt.slice(i + PDF_TAG.length).match(/^[0-9A-Z $%*+\-.\/:]+/); p = await decodePacket(m[0]); }
       if (!(p && p.app === CFG.id && p.list)) throw new Error('fichier inconnu');
       ok += isProf() ? mergeCarnets(p) || 0 : mergeEleve(p); last = p.list[0];
     } catch(e) { ko.push(f.name); }
   }
-  toast(`✓ ${ok} situation${ok > 1 ? 's' : ''} importée${ok > 1 ? 's' : ''}${ko.length ? ` · ⚠️ ${ko.length} fichier${ko.length > 1 ? 's' : ''} non reconnu${ko.length > 1 ? 's' : ''}` : ''}`, 4000);
+  toast(`✓ ${ok} fiche${ok > 1 ? 's' : ''} importée${ok > 1 ? 's' : ''}${ko.length ? ` · ⚠️ ${ko.length} fichier${ko.length > 1 ? 's' : ''} non reconnu${ko.length > 1 ? 's' : ''}` : ''}`, 4000);
   if (ko.length) console.warn('Fichiers non reconnus :', ko);
-  if (!isProf() && last) { const C = ROOT.carnets[keyOf(last.c, last.n)]; if (C) return go('carnet', { key:keyOf(C.c, C.n), edit:false }); }
+  if (!isProf() && last) { const C = ROOT.carnets[keyOf(last.c, last.n)]; if (C) return go('carnet', { key:keyOf(C.c, C.n) }); }
   render();
 }
 
@@ -835,7 +924,7 @@ const ACT = {
   go: el => { if (TAB.cur !== 'carnet') showTab('carnet'); go(el.dataset.view); },
   tab: el => showTab(el.dataset.k),
   grpPick: () => { const cls = classes(); if (cls.length < 2) { if (isProf()) { showTab('carnet'); go('pClasses'); } return; }
-    const m = modal(`<h2>👥 Groupe actif</h2><p class="muted">Utilisé partout : carnet, nuage de points, BadSitu, Elobad.</p><div class="names">${cls.map(c => `<button class="name-btn ${c === groupeActif() ? 'has' : ''}" data-g="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+    const m = modal(`<h2>👥 Groupe actif</h2><p class="muted">Utilisé partout : fiches, nuage de points, BadSitu, Elobad.</p><div class="names">${cls.map(c => `<button class="name-btn ${c === groupeActif() ? 'has' : ''}" data-g="${esc(c)}">${esc(c)}</button>`).join('')}</div>
       <div class="btn-row"><button class="btn" data-g="">Fermer</button></div>`);
     m.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { closeModal(); if (!b.dataset.g) return; setGroupe(b.dataset.g); if (TAB.cur !== 'carnet') showTab(TAB.cur, true); else render(); renderTabs(); }); },
   renCls: async el => { const c = el.dataset.c, n = ((await textBox('👥 Nouveau nom du groupe', c)) || '').trim(); if (!n || n === c) return;
@@ -855,56 +944,49 @@ const ACT = {
     Object.keys(ROOT.carnets).forEach(k => { const C = ROOT.carnets[k]; if (C.c === c) { delete ROOT.carnets[k]; C.c = n; const k2 = keyOf(n, C.n); if (!ROOT.carnets[k2] || (ROOT.carnets[k2].u || 0) < (C.u || 0)) ROOT.carnets[k2] = C; } });
     save(); staleMod('nuage', 'elobad'); setGroupe(n); render(); toast('✓ Groupe renommé partout'); },
   delCls: async el => { const c = el.dataset.c;
-    if (!(await confirmBox('Supprimer le groupe', `Retirer la liste « ${esc(c)} » du nuage de points ? Les observations, carnets et le classement Elobad sont gardés.`, 'Supprimer', true))) return;
+    if (!(await confirmBox('Supprimer le groupe', `Retirer la liste « ${esc(c)} » du nuage de points ? Les observations, fiches et le classement Elobad sont gardés.`, 'Supprimer', true))) return;
     const nu = readLS(MOD.nuage.cle) || {}; if (nu.roster) delete nu.roster[c]; localStorage.setItem(MOD.nuage.cle, JSON.stringify(nu)); staleMod('nuage'); if (ROOT.groupe === c) setGroupe(null); render(); },
-  syncCls: el => { const c = el.dataset.c, L = (NUAGE().roster[c] || []).map(x => { const n = typeof x === 'string' ? x : x.n, w = n.split(' ');
-      return { n, nom:w[0], prenom:w.slice(1).join(' '), s:x.s || '' }; });
+  syncCls: el => { const c = el.dataset.c, L = (NUAGE().roster[c] || []).map(x => { const n = typeof x === 'string' ? x : x.n, p = nomPrenom(n);
+      return { n, nom:p.nom, prenom:p.prenom, s:x.s || '' }; });
     ecrireClasses({ [c]:L }); toast('✓ Liste envoyée à Elobad'); render(); },
   setRole: el => { if (el.dataset.r === 'prof') pinPad(() => { ROOT.role = 'prof'; UI.unlocked = true; sessionStorage.setItem(ROOT_KEY + '_prof', '1'); save(); staleMod('nuage', 'elobad'); go('home'); }); else { ROOT.role = 'eleve'; save(); go('home'); } },
   swRole: () => { if (isProf()) { UI.unlocked = false; sessionStorage.removeItem(ROOT_KEY + '_prof'); ROOT.role = 'eleve'; save(); staleMod('nuage', 'elobad'); go('home'); } else pinPad(() => { ROOT.role = 'prof'; UI.unlocked = true; sessionStorage.setItem(ROOT_KEY + '_prof', '1'); save(); staleMod('nuage', 'elobad'); go('home'); }); },
   pickCls: el => { setGroupe(el.dataset.c); go(UI.view === 'pClasses' ? 'pClasses' : 'home'); },
-  openMe: el => { const C = carnet(el.dataset.c, el.dataset.n); save(); go('carnet', { key:keyOf(C.c, C.n), edit:false }); },
+  openMe: el => { const C = carnet(el.dataset.c, el.dataset.n); save(); go('carnet', { key:keyOf(C.c, C.n) }); },
   addMe: async el => { const n = await textBox('Ton nom et ton prénom', ''); if (!n) return;
-    const c = el.dataset.c || (await textBox('Ta classe (ex. 2nde 4)', '')) || ''; const C = carnet(c.trim(), n); save(); go('carnet', { key:keyOf(C.c, C.n), edit:false }); },
+    const c = el.dataset.c || (await textBox('Ta classe (ex. 2nde 4)', '')) || ''; const C = carnet(c.trim(), n); save(); go('carnet', { key:keyOf(C.c, C.n) }); },
   maison: () => { const n = ($('#m-nom').value || '').trim(), c = ($('#m-cls').value || '').trim(); if (!n) return toast('Tape ton nom et ton prénom');
-    const ex = Object.values(ROOT.carnets).find(C => normName(C.n) === normName(n)), C = ex || carnet(c, n); save(); go('carnet', { key:keyOf(C.c, C.n), edit:false }); },
+    const ex = Object.values(ROOT.carnets).find(C => sameName(C.n, n)), C = ex || carnet(c, n); save(); go('carnet', { key:keyOf(C.c, C.n) }); },
   ranger: el => { const C = ROOT.carnets[keyOf(el.dataset.c, el.dataset.n)]; if (C) choisirEleve(C); },
   openCarnet: el => { const C = carnet(el.dataset.c, el.dataset.n); save(); go('carnet', { key:keyOf(C.c, C.n) }); },
-  tgNeed: (el, e) => { if (e.target.closest('[data-action="setPrio"]')) return; const C = curCarnet(), id = el.dataset.id, i = C.bes.indexOf(id);
-    if (i >= 0) { C.bes.splice(i, 1); if (C.prio === id) C.prio = null; } else { C.bes.push(id); if (!C.prio) C.prio = id; }
-    C.u = Date.now(); save(); render(); },
-  setPrio: (el, e) => { e.stopPropagation(); const C = curCarnet(); C.prio = el.dataset.id; if (!C.bes.includes(C.prio)) C.bes.push(C.prio); C.u = Date.now(); save(); render(); },
-  addAutre: async () => { const t = await textBox('Mon autre besoin', ''); if (!t) return; const C = curCarnet(), id = 'x' + rnd(4);
-    C.autres = C.autres || []; C.autres.push({ id, txt:t }); C.bes.push(id); if (!C.prio) C.prio = id; C.u = Date.now(); save(); render(); },
-  saveNeeds: () => { const C = curCarnet(); if (!C.prio) return;
-    if (!C.ref || C.refPrio !== C.prio) { C.ref = new Date().toISOString(); C.refPrio = C.prio; }
-    C.u = Date.now(); UI.edit = false; save(); render(); toast('✓ Besoins enregistrés'); },
-  editNeeds: () => { UI.edit = true; render(); },
-  writeSit: () => { const C = curCarnet(); openBadSitu(C, C.sit && JSON.stringify(bsCurrent()) !== JSON.stringify(C.sit.data) ? C.sit.data : null); },
-  joinSit: () => { const C = curCarnet(), s = bsCurrent(); if (bsVide(s)) return; C.sit = { data:JSON.parse(JSON.stringify(s)), d:new Date().toISOString() }; C.env = null; C.u = Date.now(); save(); render(); toast('📎 Situation jointe au carnet'); },
-  sentOk: () => { const C = curCarnet(); C.env = new Date().toISOString(); save(); go('carnet'); },
-  pdf: () => rendrePDF(curCarnet()),
-  sendFile: async () => { const C = curCarnet(); await downloadJSON({ neps:'carnet', app:CFG.id, list:[packCarnet(C)] }, `carnet-${normName(C.n).replace(/ /g, '-')}.json`); },
-  doSit: () => { const C = curCarnet(); openBadSitu(C, (C.prof && C.prof.sitc) || C.sit.data); C.bsOpen = false; save(); },   // revoir, pas réécrire
-  realise: () => { const C = curCarnet(), today = new Date().toISOString().slice(0, 10);
-    const d0 = C.real.find(d => d.slice(0, 10) === today), e0 = (C.journal || {})[d0] || {};
+  needs: () => needsModal(curCarnet()),
+  /* nuage de points avec le nom de l'élève déjà rempli (pont.js) ; l'observateur choisit le sien */
+  observer: () => { const C = curCarnet(); if (C) sessionStorage.setItem('bqd_joueur', JSON.stringify({ n:C.n, c:C.c, t:Date.now() })); showTab('nuage', true); },
+  newSit: () => { const C = curCarnet(); openBadSitu(C, bsEmpty(), isProf() ? null : 'new'); },
+  openSit: el => { const C = curCarnet(), S = sitOf(C, el.dataset.id); if (S) openBadSitu(C, S.data, S.id); },
+  openSitc: el => { const C = curCarnet(), S = sitOf(C, el.dataset.id); if (S && S.prof && S.prof.sitc) openBadSitu(C, S.prof.sitc, null); },
+  send: el => { UI.sit = el.dataset.id; go('send'); },
+  sentOk: () => { const C = curCarnet(), S = sitOf(C, UI.sit), now = new Date().toISOString(); (S ? [S] : C.sits.filter(x => !x.env)).forEach(x => x.env = now); C.u = Date.now(); save(); go('carnet'); },
+  pdf: el => { const C = curCarnet(); rendrePDF(C, sitOf(C, el.dataset.id)); },
+  sendFile: async () => { const C = curCarnet(); await downloadJSON({ neps:'carnet', app:CFG.id, list:[packCarnet(C)] }, `fiche-${normName(C.n).replace(/ /g, '-')}.json`); },
+  realise: el => { const C = curCarnet(), S = sitOf(C, el.dataset.id); if (!S) return; const today = new Date().toISOString().slice(0, 10);
+    S.real = S.real || []; const d0 = S.real.find(d => d.slice(0, 10) === today), e0 = (S.journal || {})[d0] || {};
     let r = e0.r != null ? e0.r : null;
-    const m = modal(`<h2>✅ Ma séance du ${new Date().toLocaleDateString('fr-FR')}</h2>
+    const m = modal(`<h2>✅ Ma séance du ${new Date().toLocaleDateString('fr-FR')}</h2><p class="muted">${esc(S.data.title || 'Ma situation')}</p>
       <label class="lbl">Ma réussite</label><div class="pert-row">${REUSSITE.map((x, i) => `<button class="pert-btn ${r === i ? 'on' : ''}" style="--pc:#1F8D6B" data-r="${i}">${x.e} ${x.t}</button>`).join('')}</div>
-      <label class="lbl">Mon résultat <span class="muted">(ex. 7 / 10 dans la zone)</span></label><input id="j-res" class="big-input" style="width:100%" value="${esc(e0.res || '')}">
+      <label class="lbl">Mon résultat <span class="muted">(ex. 7 / 10 dans la zone)</span></label><input id="j-res" class="big-input" style="width:100%;max-width:none" value="${esc(e0.res || '')}">
       <label class="lbl">Ce que j'ai appris, ce que je dois améliorer</label><textarea id="j-t" rows="3">${esc(e0.t || '')}</textarea>
       <div class="btn-row spread"><button class="btn ghost" data-x>Annuler</button><button class="btn green keep-txt" data-ok>✓ Enregistrer</button></div>`);
     m.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { r = +b.dataset.r; m.querySelectorAll('[data-r]').forEach(x => x.classList.toggle('on', x === b)); });
     m.querySelector('[data-x]').onclick = closeModal;
-    m.querySelector('[data-ok]').onclick = () => { const d = d0 || new Date().toISOString(); if (!d0) C.real.push(d);
-      C.journal = Object.assign({}, C.journal, { [d]:{ r, res:$('#j-res').value.trim(), t:$('#j-t').value.trim() } }); C.u = Date.now(); save(); closeModal(); render(); toast('✅ Séance notée, bravo !'); }; },
-  skipObs: () => { const C = curCarnet(); C.skipObs = true; save(); render(); setTimeout(() => ACT.scrollStep({ dataset:{ n:2 } }), 60); },
-  scrollStep: el => { const s = $$('.step')[+el.dataset.n - 1]; if (s) s.scrollIntoView({ behavior:'smooth', block:'start' }); },
-  profOpenSit: () => { const C = curCarnet(); openBadSitu(C, (C.prof && C.prof.sitc) || C.sit.data); },
-  profJoinSit: () => { const C = curCarnet(), s = bsCurrent(); C.prof = Object.assign({}, C.prof, { sitc:JSON.parse(JSON.stringify(s)) }); save(); render(); toast('📎 Version corrigée jointe'); },
-  profDropSitc: () => { const C = curCarnet(); if (C.prof) delete C.prof.sitc; save(); render(); },
-  setPert: el => { const C = curCarnet(), v = +el.dataset.v; keepCorr(C); C.prof = Object.assign({}, C.prof, { pert:C.prof && C.prof.pert === v ? null : v }); save(); render(); },
-  saveRetour: () => { const C = curCarnet(); keepCorr(C); C.prof = Object.assign({}, C.prof, { d:new Date().toISOString() }); delete C.prof.nouv; save(); render(); toast('✓ Retour enregistré'); },
+    m.querySelector('[data-ok]').onclick = () => { const d = d0 || new Date().toISOString(); if (!d0) S.real.push(d);
+      S.journal = Object.assign({}, S.journal, { [d]:{ r, res:$('#j-res').value.trim(), t:$('#j-t').value.trim() } }); S.u = Date.now(); C.u = Date.now(); save(); closeModal(); render(); toast('✅ Séance notée, bravo !'); }; },
+  profOpenSit: el => { const C = curCarnet(), S = sitOf(C, el.dataset.id); if (!S) return; keepCorr(C); openBadSitu(C, (S.prof && S.prof.sitc) || S.data, S.id); },
+  profJoinSit: el => { const C = curCarnet(), S = sitOf(C, el.dataset.id), s = bsCurrent(); if (!S || bsVide(s)) return; keepCorr(C); S.prof = Object.assign({}, S.prof, { sitc:propre(s) }); save(); render(); toast('📎 Version corrigée jointe'); },
+  profDropSitc: el => { const C = curCarnet(), S = sitOf(C, el.dataset.id); if (S && S.prof) { keepCorr(C); delete S.prof.sitc; save(); render(); } },
+  setPert: el => { const C = curCarnet(), S = sitOf(C, el.dataset.id), v = +el.dataset.v; if (!S) return; keepCorr(C); S.prof = Object.assign({}, S.prof, { pert:S.prof && S.prof.pert === v ? null : v }); save(); render(); },
+  saveRetour: el => { const C = curCarnet(), S = sitOf(C, el.dataset.id); if (!S) return; keepCorr(C); S.prof = Object.assign({}, S.prof, { d:new Date().toISOString() }); delete S.prof.nouv; save(); render(); toast('✓ Retour enregistré : il partira avec 📲 l\'état du cycle'); },
+  cycleObs: el => { UI.cycleObs = el.checked; render(); },
   exportCsv: () => exportCsv(),
   /* vide les caches hors ligne de l'appli (jamais les données : localStorage n'est pas touché) et recharge */
   forceMaj: async () => {
@@ -912,13 +994,15 @@ const ACT = {
     try { if (navigator.serviceWorker) for (const r of await navigator.serviceWorker.getRegistrations()) if (r.scope.startsWith(new URL('./', location).href)) await r.unregister();
       if (window.caches) for (const k of await caches.keys()) if (k.startsWith('badminton-qd-')) await caches.delete(k); } catch(e){}
     location.replace(location.pathname + '?maj=' + Date.now()); },
-  backup: async () => { await downloadJSON(await encodeBackup(ROOT), `sauvegarde-badminton-cycle-${new Date().toISOString().slice(0, 10)}.json`); ROOT.lastBackup = Date.now(); save(); render(); },
+  backup: async () => { await downloadJSON(await encodeBackup(ROOT), `sauvegarde-badminton-${new Date().toISOString().slice(0, 10)}.json`); ROOT.lastBackup = Date.now(); save(); render(); },
   setPin: async () => { const p = await textBox('Nouveau code (4 chiffres)', ''); if (!/^\d{4}$/.test(p || '')) return p && toast('4 chiffres'); ROOT.pin = p; save(); staleMod('nuage', 'elobad'); toast('✓ Code changé pour toute l\'appli'); },
-  wipe: async () => { if (await confirmBox('Effacer les carnets', 'Tous les carnets, corrections et notes de cette tablette seront effacés. As-tu fait une sauvegarde ?', 'Effacer', true)) { ROOT.carnets = {}; save(); go('home'); } },
+  wipe: async () => { if (await confirmBox('Effacer les fiches', 'Toutes les fiches, corrections et notes de cette tablette seront effacées. As-tu fait une sauvegarde ?', 'Effacer', true)) { ROOT.carnets = {}; save(); go('home'); } },
 };
-const keepCorr = C => { const t = $('#corr'); if (t) C.prof = Object.assign({}, C.prof, { corr:t.value.trim() }); };
+/* les corrections tapées sont gardées quand la fiche se redessine */
+const keepCorr = C => $$('.corr-in').forEach(t => { const S = sitOf(C, t.dataset.id); if (S) S.prof = Object.assign({}, S.prof, { corr:t.value.trim() }); });
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-action]'); if (!el || el.tagName === 'INPUT') return;
+  const el = e.target.closest('[data-action]'); if (!el || (el.tagName === 'INPUT' && el.type !== 'checkbox')) return;
+  if (el.tagName === 'INPUT') return setTimeout(() => ACT[el.dataset.action] && ACT[el.dataset.action](el, e));
   const f = ACT[el.dataset.action]; if (f) f(el, e);
 });
 document.addEventListener('change', async e => {
@@ -928,15 +1012,15 @@ document.addEventListener('change', async e => {
   if (el.dataset.action === 'importClasse' && el.files[0]) { const f = el.files[0]; el.value = ''; await importClasse(f); return; }
   if (el.dataset.action !== 'restore' || !el.files[0]) return;
   try { const o = JSON.parse(await el.files[0].text());
-    if (o.neps === 'carnet') { const n = mergeCarnets(o); toast(`✓ ${n} carnet${n > 1 ? 's' : ''}`); }
-    else { const r = await decodeBackup(o); if (await confirmBox('Restaurer', 'Remplacer les carnets de la tablette par la sauvegarde ?', 'Restaurer', true)) { ROOT = Object.assign(ROOT, r, { role:ROOT.role }); save(); toast('✓ Restauré'); } }
+    if (o.neps === 'carnet') { const n = mergeCarnets(o); toast(`✓ ${n} fiche${n > 1 ? 's' : ''}`); }
+    else { const r = await decodeBackup(o); if (await confirmBox('Restaurer', 'Remplacer les fiches de la tablette par la sauvegarde ?', 'Restaurer', true)) { ROOT = Object.assign(ROOT, r, { role:ROOT.role }); Object.values(ROOT.carnets).forEach(migre); save(); toast('✓ Restauré'); } }
     go('home');
   } catch(err) { toast('⚠️ ' + err.message); }
 });
 /* retour depuis un module (bouton précédent) : on relit les données */
 addEventListener('pageshow', e => { if (e.persisted) render(); });
-/* un module modifie ses données dans son cadre : le carnet relit tout quand on revient dessus (showTab → render) */
-addEventListener('visibilitychange', () => { if (!document.hidden && ['home', 'carnet'].includes(UI.view)) { const t = $('#corr'); if (!t || document.activeElement !== t) render(); } });
+/* un module modifie ses données dans son cadre : l'accueil relit tout quand on revient dessus (showTab → render) */
+addEventListener('visibilitychange', () => { if (!document.hidden && TAB.cur === 'carnet' && ['home', 'carnet', 'elo'].includes(UI.view)) { const a = document.activeElement; if (!a || !a.classList.contains('corr-in')) render(); } });
 
 /* ---------------- Démarrage ---------------- */
 loadRoot();

@@ -19,7 +19,7 @@
     var bandeau = function(txt, where){ var d = document.createElement('div');
       d.style.cssText = 'margin:8px auto;max-width:900px;padding:8px 14px;border-radius:14px;background:#E8EBFA;color:#000091;font:700 14px system-ui,sans-serif;text-align:center';
       d.textContent = txt; if (where) where.prepend(d); };
-    var MSG = 'Les groupes s\'importent une seule fois dans l\'appli : onglet 📒 Carnet → mode prof → 👥 Groupes.';
+    var MSG = 'Les groupes s\'importent une seule fois dans l\'appli : onglet 🏠 Accueil → mode prof → 👥 Groupes.';
     if (dir === 'nuage' && typeof ROOT !== 'undefined') {
       /* un seul import de groupe, dans l'appli : le bouton d'import du nuage est retiré */
       css('.imp-btn{display:none!important}');
@@ -29,6 +29,20 @@
       var chg = ROOT.pin !== pin; ROOT.pin = pin;
       if (prof && !(ROOT.role === 'prof' && UI.unlocked)) { ROOT.role = 'prof'; UI.unlocked = true; chg = true; }
       if (chg) { save(); render(); }
+      /* « Me faire observer » depuis la fiche de l'élève : son nom est déjà rempli, l'observateur choisit le sien */
+      var J = null; try { J = JSON.parse(sessionStorage.getItem('bqd_joueur') || 'null'); } catch(e){}
+      if (J && J.n && Date.now() - (J.t || 0) < 120000) {
+        sessionStorage.removeItem('bqd_joueur');
+        if (!ROOT.role) { ROOT.role = hub.role === 'prof' ? 'prof' : 'eleve'; save(); }
+        if (paneObs('g')) { go('obs'); toast('🏁 Termine d\'abord l\'observation en cours', 4000); }
+        else {
+          var cls = paneClass('g'), nom = J.n;
+          if (cls) (ROOT.roster[cls] || []).forEach(function(x){ if (normName(x.n || x) === normName(J.n)) nom = x.n || x; });
+          PANES.g.pj = nom; PANES.g.po = null; go('obs');
+          if (cls) setTimeout(function(){ pickModal('g', 'o'); }, 350);
+          else setTimeout(function(){ var i = document.getElementById('j-g'), o = document.getElementById('o-g'); if (i) i.value = nom; if (o) o.focus(); }, 100);
+        }
+      }
     }
     if (dir === 'badsitu') {
       /* « Nom et prénom » : les élèves du groupe actif sont proposés */
@@ -38,9 +52,9 @@
       if (inp && L.length) { var dl = document.createElement('datalist'); dl.id = 'bad-eleves';
         L.map(function(x){ return x.n || x; }).sort().forEach(function(n){ var o = document.createElement('option'); o.value = n; dl.appendChild(o); });
         document.body.appendChild(dl); inp.setAttribute('list', 'bad-eleves'); inp.setAttribute('autocomplete', 'off'); }
-      /* dans l'appli : un gros bouton pour revenir au carnet, la situation y entre toute seule */
+      /* dans l'appli : un gros bouton pour revenir à la fiche, la situation y entre toute seule */
       if (window.parent !== window && typeof parent.finSituation === 'function') {
-        var fin = document.createElement('button'); fin.type = 'button'; fin.id = 'bad-fin'; fin.textContent = '✅ J\'ai fini : retour à mon carnet';
+        var fin = document.createElement('button'); fin.type = 'button'; fin.id = 'bad-fin'; fin.textContent = '✅ J\'ai fini : retour à ma fiche';
         fin.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:99999;padding:12px 20px;border:0;border-radius:999px;background:#1F8D6B;color:#fff;font:800 17px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3);cursor:pointer';
         fin.onclick = function(){ try { if (typeof saveState === 'function') saveState(); } catch(e){} parent.finSituation(); };
         document.body.appendChild(fin);

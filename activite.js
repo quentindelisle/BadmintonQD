@@ -12,11 +12,11 @@ window.APP_CONFIG = {
   id: 'badminton-cycle-r4m8',        // NE JAMAIS CHANGER après diffusion : sépare les données et filtre les QR
   name: 'Badminton',
   short: 'Badminton',
-  sub: 'Observer · choisir un besoin · s\'entraîner · progresser',
+  sub: 'Observer · choisir ses besoins · s\'entraîner · progresser',
   author: 'Quentin Delisle',
   color: '#000091',                  // bleu France (académie de Nantes)
   accent: '#1F8D6B',                 // vert d'eau foncé
-  version: '1.8.0',                  // à augmenter à chaque mise en ligne (affichée en bas à gauche et dans ⚙️ Réglages)
+  version: '2.0.0',                  // à augmenter à chaque mise en ligne (affichée en bas à gauche et dans ⚙️ Réglages)
 
   /* Modules : dossiers servis à la même adresse (copiés depuis leurs dépôts avec outils/synchro-modules.cmd) */
   modules: {
@@ -25,35 +25,46 @@ window.APP_CONFIG = {
     elobad:  { nom:'Elobad',          ico:'🏆', url:'elobad/',  cle:'elobad_db_v1' },
   },
 
-  /* Familles de situations (les mêmes que la banque BadSitu) */
+  /* Catégories de besoins (choix de Quentin Delisle) */
   familles: {
-    service:   { nom:'Servir et retourner',              ico:'🏸' },
-    espace:    { nom:'Rompre l\'échange par l\'espace',  ico:'↔️' },
-    vitesse:   { nom:'Rompre l\'échange par la vitesse', ico:'⚡' },
-    defense:   { nom:'Défendre et se replacer',          ico:'🛡' },
-    favorable: { nom:'Exploiter la situation favorable', ico:'🎯' },
+    techS: { nom:'Besoins techniques simples',   ico:'🏸' },
+    techE: { nom:'Besoins techniques évolués',   ico:'🚀' },
+    tactS: { nom:'Besoins tactiques simples',    ico:'🧠' },
   },
 
-  /* Panel des besoins proposés à l'élève (étape 2). ind = indicateur du nuage de points qui montre le progrès.
-     L'élève peut aussi écrire un besoin « Autre ». */
+  /* Panel des besoins : l'élève en choisit un ou deux (★ = prioritaire), ou écrit un besoin « Autre ».
+     ind = indicateur du nuage de points qui montre le progrès (facultatif). */
   besoins: [
-    { id:'svc1', fam:'service',   txt:'Réussir mon service sans faute (court ou long)' },
-    { id:'svc2', fam:'service',   txt:'Passer le filet : sécuriser les volants joués au filet', ind:'filet' },
-    { id:'svc3', fam:'service',   txt:'Prendre l\'avantage dès le retour de service' },
-    { id:'esp1', fam:'espace',    txt:'Jouer long : envoyer le volant au fond (dégagés)', ind:'fond' },
-    { id:'esp2', fam:'espace',    txt:'Jouer court : amortis et contre-amortis près du filet', ind:'avant' },
-    { id:'esp3', fam:'espace',    txt:'Utiliser la largeur : jouer à gauche et à droite', ind:'cotes' },
-    { id:'esp4', fam:'espace',    txt:'Sortir le volant du centre pour faire déplacer l\'adversaire', ind:'espace' },
-    { id:'vit1', fam:'vitesse',   txt:'Varier la hauteur : haut pour me replacer, descendant pour attaquer', ind:'neutre' },
-    { id:'vit2', fam:'vitesse',   txt:'Accélérer le jeu : prendre le volant tôt, drive', ind:'offensif' },
-    { id:'def1', fam:'defense',   txt:'Sortir de la défense : prendre le volant plus tôt et plus haut', ind:'defensif' },
-    { id:'def2', fam:'defense',   txt:'Me replacer au centre après chaque frappe' },
-    { id:'def3', fam:'defense',   txt:'Garder le volant dans les limites du simple', ind:'dehors' },
-    { id:'fav1', fam:'favorable', txt:'Oser attaquer (smash, amorti) quand le volant arrive haut', ind:'offensif' },
-    { id:'fav2', fam:'favorable', txt:'Reconnaître le volant favorable et choisir le bon coup', ind:'points' },
+    { id:'ts1', fam:'techS', txt:'Se déplacer sur le terrain efficacement' },
+    { id:'ts2', fam:'techS', txt:'Se replacer après la frappe' },
+    { id:'ts3', fam:'techS', txt:'Smasher', ind:'offensif' },
+    { id:'ts4', fam:'techS', txt:'Réaliser un amorti fond de court', ind:'avant' },
+    { id:'ts5', fam:'techS', txt:'Améliorer le contre-amorti', ind:'avant' },
+    { id:'ts6', fam:'techS', txt:'Renvoyer en revers' },
+    { id:'ts7', fam:'techS', txt:'Atteindre le fond de court en dégagé', ind:'fond' },
+    { id:'ts8', fam:'techS', txt:'Reconnaître le volant favorable', ind:'points' },
+    { id:'ts9', fam:'techS', txt:'Réussir un service coup droit' },
+    { id:'te1', fam:'techE', txt:'Enchaîner smash et rush', ind:'points' },
+    { id:'te2', fam:'techE', txt:'Varier les attaques', ind:'offensif' },
+    { id:'te3', fam:'techE', txt:'Défendre long', ind:'fond' },
+    { id:'te4', fam:'techE', txt:'Exploiter la longueur du terrain', ind:'espace' },
+    { id:'te5', fam:'techE', txt:'Exploiter la latéralité', ind:'cotes' },
+    { id:'te6', fam:'techE', txt:'Réussir un service revers varié' },
+    { id:'ta1', fam:'tactS', txt:'Atteindre rapidement le revers adverse', ind:'cotes' },
+    { id:'ta2', fam:'tactS', txt:'Décaler l\'adversaire pour attaquer de l\'autre côté', ind:'cotes' },
+    { id:'ta3', fam:'tactS', txt:'Fixer fond de court pour attaquer devant', ind:'avant' },
+    { id:'ta4', fam:'tactS', txt:'Fixer devant pour pousser fond de court', ind:'fond' },
+    { id:'ta5', fam:'tactS', txt:'Obtenir une opportunité de smash', ind:'offensif' },
   ],
+  maxBesoins: 2,
 
-  /* Note de pertinence de la situation (étape 4) : vue par l'enseignant seulement, jamais par l'élève */
+  /* anciens besoins (avant la v2.0) : seulement pour relire les carnets déjà remplis */
+  anciensBesoins: { svc1:'Réussir mon service sans faute', svc2:'Passer le filet', svc3:'Prendre l\'avantage dès le retour de service',
+    esp1:'Jouer long (dégagés)', esp2:'Jouer court (amortis, contre-amortis)', esp3:'Utiliser la largeur', esp4:'Sortir le volant du centre',
+    vit1:'Varier la hauteur', vit2:'Accélérer le jeu', def1:'Sortir de la défense', def2:'Me replacer au centre', def3:'Garder le volant dans les limites',
+    fav1:'Oser attaquer', fav2:'Reconnaître le volant favorable' },
+
+  /* Note de pertinence de la situation de l'élève : vue par l'enseignant seulement, jamais par l'élève */
   pertinence: [
     { v:5, nom:'Très pertinent',        c:'#18753C' },
     { v:4, nom:'Pertinent',             c:'#3FB65C' },
