@@ -1,7 +1,7 @@
 window.MODULES_VERSIONS = {
   "nuage": {
-    "version": "2.7.0",
-    "commit": "2cfd48b",
+    "version": "2.8.0",
+    "commit": "5b544e5",
     "date": "2026-12-17"
   },
   "badsitu": {

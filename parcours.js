@@ -322,7 +322,7 @@ function render(){
   else if (v === 'elo') { setTop('🏆 ' + C.n, prof ? 'Matchs Elobad de l\'élève' : 'Ma fiche Elobad', retour); m.innerHTML = viewElo(C); }
   else if (v === 'send') { setTop('📤 Envoyer au prof', 'QR à scanner par l\'enseignant', retour); m.innerHTML = `<div class="card"><div id="qr-area"></div></div>`; afterSend(); }
   else if (v === 'receive') { setTop('📷 Recevoir', 'État du cycle ou retour du prof', homeBtn()); m.innerHTML = `<div class="card"><p class="muted">Scanne le QR affiché par ton prof (📲 État du cycle) : le groupe, les observations, les matchs Elobad et les retours du prof arrivent sur la tablette.</p></div><div id="scan-area"></div>`; afterReceive(); }
-  else if (v === 'pRecup') { setTop('📥 Récupérer les fiches', 'QR des tablettes élèves', homeBtn()); m.innerHTML = `<div class="card"><p class="muted">Chaque élève ouvre sa fiche et touche 📤 sous sa situation. Scanne les QR les uns après les autres.</p><div id="recup-list"></div></div><div id="scan-area"></div>`; afterRecup(); }
+  else if (v === 'pRecup') { setTop('📥 Récupérer les fiches', 'QR des tablettes élèves', homeBtn()); m.innerHTML = `<div class="card"><p class="muted">Scanne les QR des tablettes élèves les uns après les autres : fiches (📤 sous une situation) et observations du nuage de points (📤 Envoyer dans le nuage).</p><div id="recup-list"></div></div><div id="scan-area"></div>`; afterRecup(); }
   else if (v === 'pCycle') { setTop('📲 État du cycle', 'Pour les tablettes élèves (sans les notes de pertinence)', homeBtn()); m.innerHTML = viewCycle(); afterCycle(); }
   else if (v === 'pReglages') { setTop('⚙️ Réglages', '', homeBtn()); m.innerHTML = viewReglages(); }
   else if (v === 'pClasses') { setTop('👥 Groupes', 'Importés une fois, valables partout (fiches, nuage de points, BadSitu, Elobad)', homeBtn()); m.innerHTML = viewClasses(); }
@@ -786,7 +786,17 @@ function recupList(){
 }
 function afterRecup(){
   const l = $('#recup-list'); if (l) l.innerHTML = recupList();
-  startScan($('#scan-area'), ['C'], async p => { const n = mergeCarnets(p); toast(`✓ ${n} fiche${n > 1 ? 's' : ''}`); const l = $('#recup-list'); if (l) l.innerHTML = recupList(); return 'continue'; });
+  /* deux sortes de QR élèves : fiche (📤 depuis la fiche, type C) et observations du nuage de points (📤 Envoyer du nuage, type R) */
+  startScan($('#scan-area'), ['C', 'R'], async p => {
+    if (p && p.k === 'R') { const r = mergeObsNuage(p); toast(`✓ ${r.n} observation${r.n > 1 ? 's' : ''} du nuage (${r.nw} nouvelle${r.nw > 1 ? 's' : ''})`); return 'continue'; }
+    const n = mergeCarnets(p); toast(`✓ ${n} fiche${n > 1 ? 's' : ''}`); const l = $('#recup-list'); if (l) l.innerHTML = recupList(); return 'continue'; });
+}
+/* observations envoyées par le nuage d'une tablette élève (même format que le nuage) */
+function mergeObsNuage(p){
+  const nu = readLS(MOD.nuage.cle) || {}; nu.obs = nu.obs || {}; const supp = new Set(ROOT.obsSupp || []); let nw = 0;
+  (p.obs || []).forEach(a => { const o = unpackObs(a), cur = nu.obs[o.id]; if (supp.has(o.id)) return;
+    if (!cur) { nu.obs[o.id] = o; nw++; } else if ((o.u || 0) > (cur.u || 0)) nu.obs[o.id] = Object.assign(o, { s:cur.s }); });
+  ecrire(MOD.nuage.cle, nu); staleMod('nuage'); return { n:(p.obs || []).length, nw };
 }
 /* élève : son PDF (ou fichier) recrée sa fiche, avec les retours du prof s'ils y étaient (jamais de note) */
 function mergeEleve(p){ p.list.forEach(r => mergeInto(carnet(r.c, r.n), r, 'eleve')); save(); return p.list.length; }

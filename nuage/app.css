@@ -227,3 +227,12 @@ body.obs-mode #app-version{bottom:4px}
 .obs-wrap.duo .pane-msg{overflow:hidden}.obs-wrap.duo .pane-msg .legend{flex-wrap:nowrap;gap:3px}.obs-wrap.duo .pane-msg .lg{font-size:11px;padding:0 6px 0 2px;white-space:nowrap}
 /* 2.7 : note sous les chiffres clés (espace valorisé) */
 .esp-note{margin:-4px 0 10px;font-size:12px;color:#4B5563}
+/* 2.8 : noms modifiables, remise à zéro, bouton Enregistrer */
+button.ph-name{background:none;border:0;padding:0;margin:0;text-align:left;font:inherit;cursor:pointer;color:inherit}
+.save-btn{background:#1F8D6B!important;border-color:#1F8D6B!important;color:#fff!important;font-weight:800;white-space:nowrap;padding:0 12px}
+.save-btn *{color:#fff}
+.danger-l{color:#C9191E!important}
+.rn-form{display:flex;flex-direction:column;gap:10px}
+.save-btn{min-height:44px;font-size:16px;border-radius:999px}
+@media (max-height:500px){ .obs-wrap.solo .ph-btns{flex-wrap:wrap} .obs-wrap.solo .save-btn{flex-basis:100%;min-height:36px;font-size:15px} }
+.obs-wrap.solo .pane-top>*,.obs-wrap.solo .pane-head>*{flex-shrink:0}

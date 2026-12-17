@@ -124,14 +124,14 @@ function paneHead(side){
   if (!o) return '';
   const n = t => o.sh.filter(s => s.t === t).length;
   return `<div class="pane-top"><div class="pane-head">
-    <div class="ph-name"><b>${esc(o.j)}</b>${o.o ? `<small>👀 ${esc(o.o)}</small>` : ''}</div>
+    <button class="ph-name" data-action="rename" data-side="${side}" title="Changer les noms"><b>${esc(o.j)}</b><small>${o.o ? `👀 ${esc(o.o)}` : '👀 —'} ✎</small></button>
     <div class="ph-cnt">${TYPES.map(T => `<span class="tchip tc-${T.id}" style="--c:${T.c}" title="${T.nom}">${n(T.id)}</span>`).join('')}
       <span class="tchip star" title="Points gagnants">⭐ ${o.sh.filter(s => s.p && !s.f).length}</span><span class="tchip flt" title="Fautes">✖ ${o.sh.filter(s => s.f).length}</span></div>
     <div class="ph-btns">
       <button class="btn ico-btn small" data-action="undo" data-side="${side}" aria-label="Annuler la dernière frappe" title="Annuler la dernière frappe" ${o.sh.length ? '' : 'disabled'}>↶</button>
       <button class="btn ico-btn small" data-action="mirror" data-side="${side}" aria-label="Changer de côté" title="Changer de côté">⇄</button>
-      ${o.sh.length ? `<button class="btn ico-btn small fin-btn" data-action="finish" data-side="${side}" aria-label="Terminer : noter le score et clore la fiche" title="Terminer : noter le score et clore la fiche">🏁</button>`
-        : `<button class="btn ico-btn small" data-action="newPlayer" data-side="${side}" aria-label="Changer de joueur" title="Changer de joueur">👤</button>`}
+      <button class="btn ico-btn small" data-action="reset" data-side="${side}" aria-label="Remise à zéro" title="Remise à zéro : effacer toutes les frappes" ${o.sh.length ? '' : 'disabled'}>⟲</button>
+      <button class="btn small save-btn keep-txt" data-action="finish" data-side="${side}" title="Enregistrer : l'observation est terminée">💾 Enregistrer</button>
     </div></div>
     <div class="pane-msg" id="msg-${side}">${P.msg || legend()}</div></div>`;
 }
@@ -162,7 +162,7 @@ function paneNameForm(side){
 function pickModal(side, k){
   const P = PANES[side], cur = paneClass(side), cls = rosterClasses(); if (!cur) return;
   const seen = new Set(players(true).filter(p => p.c === cur && p.sh.length).map(p => normName(p.j)));
-  const other = normName(P[k === 'j' ? 'po' : 'pj'] || '');
+  const ob = paneObs(side), other = normName((ob ? ob[k === 'j' ? 'o' : 'j'] : P[k === 'j' ? 'po' : 'pj']) || '');
   const btns = ROOT.roster[cur].map(x => { const dis = normName(x.n) === other;
     return `<button class="st-btn ${x.s}" data-action="pickSet" data-side="${side}" data-k="${k}" data-v="${esc(x.n)}" ${dis ? 'disabled' : ''}>${SEX[x.s] ? `<i class="sx ${x.s}">${SEX[x.s]}</i>` : ''}<span>${esc(x.n)}</span>${k === 'j' && seen.has(normName(x.n)) ? '<b class="seen">✓</b>' : ''}</button>`; }).join('');
   modal(`<div class="pick-head"><h2>${k === 'j' ? '🏸 Joueur observé' : '👀 Observateur'}</h2>
@@ -541,17 +541,28 @@ function finishModal(side){
   const o = paneObs(side); if (!o) return;
   const P = PANES[side]; P.sc = P.sc || [0, 0];
   const names = Object.values(ROOT.roster).flat().map(x => x.n);
-  modal(`<h2>🏁 Fin de l'observation</h2><p class="muted">${esc(o.j)} · ${o.sh.length} frappes</p>
+  modal(`<h2>💾 Fin de l'observation</h2><p class="muted">${esc(o.j)} · ${o.sh.length} frappes</p>
     <div class="score-box">${[0, 1].map(k => `<div class="sc-col"><span class="sc-lbl">${k ? 'Adversaire' : esc(o.j)}</span>
       <div class="sc-step"><button class="btn ico-btn" data-action="scStep" data-side="${side}" data-k="${k}" data-v="-1" aria-label="moins">−</button>
       <b id="sc-${k}">${P.sc[k]}</b><button class="btn ico-btn" data-action="scStep" data-side="${side}" data-k="${k}" data-v="1" aria-label="plus">＋</button></div></div>`).join('<span class="sc-sep">–</span>')}</div>
     <label class="adv-l">Adversaire (facultatif)<input id="adv-in" type="text" list="adv-list" maxlength="40" value="${esc(P.adv || '')}"><datalist id="adv-list">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
-    <div class="btn-row spread" style="margin-top:14px"><button class="btn ghost" data-action="closeModal">Continuer l'observation</button><button class="btn primary" data-action="finishOk" data-side="${side}">🏁 Clore la fiche</button></div>`);
+    <div class="btn-row spread" style="margin-top:14px"><button class="btn ghost" data-action="closeModal">Continuer l'observation</button><button class="btn primary keep-txt" data-action="finishOk" data-side="${side}">💾 Enregistrer la fiche</button></div>
+    <div class="center" style="margin-top:10px"><button class="btn ghost small danger-l keep-txt" data-action="stopObs" data-side="${side}">🗑 Arrêter sans enregistrer</button></div>`);
+}
+/* Changer les noms d'une observation commencée (joueur observé, observateur) */
+function renameModal(side){
+  const o = paneObs(side); if (!o) return;
+  const cur = paneClass(side);
+  const body = cur
+    ? ['j', 'o'].map(k => `<div class="pick-row"><span class="lbl">${k === 'j' ? '🏸 Joueur observé' : '👀 Observateur'}</span><button class="pick-btn on" data-action="pick" data-side="${side}" data-k="${k}">${esc(o[k] || '') || 'Choisir (facultatif)'}</button></div>`).join('')
+    : `<label>🏸 Joueur observé<input id="rn-j" type="text" maxlength="30" value="${esc(o.j)}"></label><label>👀 Observateur<input id="rn-o" type="text" maxlength="30" value="${esc(o.o || '')}"></label>`;
+  modal(`<h2>✎ Changer les noms</h2><div class="pane-form rn-form">${body}</div>
+    <div class="btn-row spread" style="margin-top:14px"><span></span>${cur ? '<button class="btn primary" data-action="closeModal">OK</button>' : `<button class="btn primary" data-action="renameOk" data-side="${side}">OK</button>`}</div>`);
 }
 function viewSend(){
   const L = sendable(), open = openIds().size;
   return `<div class="card strong center"><b style="font-size:20px">📄 ${L.length} fiche${L.length > 1 ? 's' : ''} · 🏸 ${L.reduce((t, o) => t + o.sh.length, 0)}</b>
-    ${open ? `<div class="muted">${open} observation${open > 1 ? 's' : ''} en cours, non envoyée${open > 1 ? 's' : ''} : termine-la avec 🏁</div>` : ''}</div><div id="qr-area" class="center">…</div>
+    ${open ? `<div class="muted">${open} observation${open > 1 ? 's' : ''} en cours, non envoyée${open > 1 ? 's' : ''} : termine-la avec 💾 Enregistrer</div>` : ''}</div><div id="qr-area" class="center">…</div>
     <div class="btn-row" style="justify-content:center;margin-top:12px">${icoBtn('📤', 'Partager en fichier', 'data-action="fileMine"')}</div>`;
 }
 async function afterSend(){
@@ -699,7 +710,18 @@ const ACT = {
     if (!j.trim()) { if (paneClass(side)) return ACT.pick({ side, k:'j' }); toast('🏸 Choisis le joueur observé'); const i = $('#j-' + side); if (i) i.focus(); return; }
     P.pj = null;
     ROOT.panes[side] = newObs(j, o, paneClass(side)); save(); refreshPane(side); },
-  finish: d => finishModal(d.side),
+  finish: async d => { const o = paneObs(d.side); if (!o) return;
+    if (o.sh.length) return finishModal(d.side);
+    if (await confirmBox('💾 ' + esc(o.j), 'Aucune frappe saisie : arrêter cette observation ?', 'Arrêter', true)) ACT.newPlayer(d); },
+  rename: d => renameModal(d.side),
+  renameOk: d => { const o = paneObs(d.side); if (!o) return closeModal(); const j = (($('#rn-j') || {}).value || '').trim(), ob = (($('#rn-o') || {}).value || '').trim();
+    if (!j) return toast('🏸 Le joueur observé doit avoir un nom'); o.j = capName(j); o.o = capName(ob); o.u = Date.now(); o.s = 0; save(); closeModal(); refreshPane(d.side); },
+  reset: async d => { const o = paneObs(d.side); if (!o || !o.sh.length) return;
+    if (!await confirmBox('⟲ Remise à zéro', `Effacer les ${o.sh.length} frappes de ${esc(o.j)} ? L'observation recommence à zéro.`, 'Effacer', true)) return;
+    o.sh = []; o.u = Date.now(); o.s = 0; PANES[d.side].msg = ''; save(); refreshPane(d.side); },
+  stopObs: async d => { const o = paneObs(d.side); if (!o) return closeModal(); closeModal();
+    if (!await confirmBox('🗑 ' + esc(o.j), `Arrêter sans enregistrer ? Les ${o.sh.length} frappes seront perdues.`, 'Arrêter', true)) return;
+    delete ROOT.obs[o.id]; ROOT.panes[d.side] = null; PANES[d.side].sc = null; save(); refreshPane(d.side); bindForms(); },
   scStep: d => { const P = PANES[d.side]; P.sc = P.sc || [0, 0]; P.sc[+d.k] = Math.max(0, Math.min(99, P.sc[+d.k] + +d.v)); const b = $('#sc-' + d.k); if (b) b.textContent = P.sc[+d.k]; },
   finishOk: d => { const side = d.side, P = PANES[side], o = paneObs(side); if (!o) return closeModal();
     const adv = (($('#adv-in') || {}).value || '').trim();
@@ -726,7 +748,9 @@ const ACT = {
     delete ROOT.obs[d.o]; UI.res.o = null; save(); render(); },
   pick: d => pickModal(d.side, d.k),
   pickCls: d => { PANES[d.side].cls = d.c; pickModal(d.side, d.k); },
-  pickSet: d => { const P = PANES[d.side]; if (d.k === 'o') P.po = d.v || ''; else P.pj = d.v || null; closeModal(); refreshPane(d.side);
+  pickSet: d => { const P = PANES[d.side], ob = paneObs(d.side);
+    if (ob) { if (d.k === 'o') ob.o = capName(d.v || ''); else if (d.v) ob.j = capName(d.v); ob.u = Date.now(); ob.s = 0; save(); closeModal(); refreshPane(d.side); return renameModal(d.side); }
+    if (d.k === 'o') P.po = d.v || ''; else P.pj = d.v || null; closeModal(); refreshPane(d.side);
     if (d.k === 'j' && d.v && P.po == null) setTimeout(() => pickModal(d.side, 'o'), 120); },
   editRoster: d => rosterModal(d.c),
   rsSex: d => { const x = (ROOT.roster[d.c] || [])[+d.i]; if (!x) return; x.s = x.s === d.s ? '' : d.s; save(); rosterModal(d.c); },
