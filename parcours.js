@@ -378,7 +378,7 @@ function sitBloc(C, S, prof){
       + `<div class="btn-row">${b('openSit', '▶ Ouvrir dans BadSitu', 'primary')}${P.sitc ? b('openSitc', '👁 Version corrigée par le prof') : ''}${b('pdf', '📄 Rendre sur Pronote (PDF)', 'orange')}${b('send', '📤 Par QR')}${b('realise', '✅ Noter une séance', 'green')}</div>${journalHtml(S)}`;
   } else {
     const bsc = bsCurrent(), joint = bsc && bsc._bqd === S.id && !bsVide(bsc) && !memeSit(bsc, S.data) && !memeSit(bsc, P.sitc);
-    h += `<div class="btn-row">${b('profOpenSit', '👁 Voir / corriger dans BadSitu', 'primary')}${joint ? b('profJoinSit', `📎 Joindre ma version corrigée`) : ''}${P.sitc ? b('profDropSitc', '✕ Retirer la version corrigée') : ''}</div>
+    h += `<div class="btn-row">${b('profOpenSit', '👁 Voir / corriger dans BadSitu', 'primary')}${b('delSit', '🗑 Supprimer', 'red')}${joint ? b('profJoinSit', `📎 Joindre ma version corrigée`) : ''}${P.sitc ? b('profDropSitc', '✕ Retirer la version corrigée') : ''}</div>
       ${P.sitc ? sitCard(P.sitc, '✎ Version corrigée jointe') : ''}
       <label class="lbl">Corrections et conseils (vus par l'élève)</label><textarea class="corr-in" data-id="${S.id}" rows="3" placeholder="Ex. Ajoute une zone cible au fond, 10 volants par série…">${esc(P.corr || '')}</textarea>
       <label class="lbl">Pertinence de la situation <span class="muted">· ne s'affiche jamais chez l'élève</span></label>
@@ -395,7 +395,7 @@ function viewFiche(C){
     ${T('🔍', prof ? 'Observer au nuage de points' : 'Me faire observer', 'data-action="observer"', 't-nuage')}
     ${T('✏️', 'Nouvelle situation dans BadSitu', 'data-action="newSit"', 't-badsitu')}
     ${T('🏆', prof ? 'Ses matchs Elobad' : 'Ma fiche Elobad', 'data-action="go" data-view="elo"', 't-elobad')}
-    ${prof ? T('🔀', 'Rattacher à un autre élève', `data-action="ranger" data-c="${esc(C.c)}" data-n="${esc(C.n)}"`, 't-gris') : T('👥', 'Changer d\'élève', 'data-action="go" data-view="home"', 't-gris')}</div>`;
+    ${prof ? T('🔀', 'Rattacher à un autre élève', `data-action="ranger" data-c="${esc(C.c)}" data-n="${esc(C.n)}"`, 't-gris') + T('🗑', 'Supprimer la fiche', 'data-action="delFiche"', 't-rouge') : T('👥', 'Changer d\'élève', 'data-action="go" data-view="home"', 't-gris')}</div>`;
   const B = C.bes.filter(id => besoinTxt(C, id));
   const besC = `<section class="card f-bes"><h2>🧭 ${prof ? 'Ses' : 'Mes'} besoins</h2>
     ${B.length ? B.map(id => `<div class="prio-box ${id === C.prio ? '' : 'second'}">${prof || id === C.prio ? '' : `<button class="nb-star" data-action="prioNeed" data-id="${id}" title="Rendre prioritaire">☆</button>`}${id === C.prio ? '★' : prof ? '☆' : ''} <b>${esc(besoinTxt(C, id))}</b><small>${esc((FAM[besoinFam(C, id)] || { nom:'Autre' }).nom)}${id === C.prio && B.length > 1 ? ' · prioritaire' : ''}</small>${prof ? '' : `<button class="nb-x" data-action="dropNeed" data-id="${id}" aria-label="Retirer ce besoin" title="Retirer ce besoin">✕</button>`}</div>`).join('')
@@ -405,10 +405,10 @@ function viewFiche(C){
     ${prof ? '' : `<div class="btn-row"><button class="btn primary keep-txt" data-action="needs">🧭 ${B.length ? 'Changer' : 'Choisir'} mes besoins</button></div>`}</section>`;
   const att = enAttente(C) ? `<div class="attente"><b>⚠️ Ta situation « ${esc(bsCurrent().title || 'sans titre')} » n'est pas enregistrée.</b><span>Elle ne compte pas tant que tu ne l'as pas enregistrée dans ta fiche.</span>
       <div class="btn-row"><button class="btn primary keep-txt" data-action="saveBs">💾 Enregistrer dans ma fiche</button><button class="btn keep-txt" data-action="tab" data-k="badsitu">✏️ Continuer dans BadSitu</button></div></div>` : '';
-  const sitsC = `<section class="card f-sit"><h2>✏️ ${prof ? 'Ses' : 'Mes'} situations <small>${C.sits.length || ''}</small></h2>${att}
+  const sitsC = `<section class="card f-sit"><h2>✏️ ${prof ? 'Ses' : 'Mes'} situations ${C.sits.length ? `<small>${C.sits.length}</small>` : ''}</h2>${att}
     ${C.sits.length ? C.sits.slice().reverse().map(S => sitBloc(C, S, prof)).join('') : `<p class="muted">${prof ? 'Pas encore de situation reçue.' : 'Écris dans BadSitu une situation qui travaille ton besoin.'}</p>`}
     <div class="btn-row"><button class="btn ${C.sits.length ? '' : 'primary'} keep-txt" data-action="newSit">➕ Nouvelle situation</button>${prof ? '' : openPdfBtn()}</div></section>`;
-  const obsC = `<section class="card f-obs"><h2>🔍 ${prof ? 'Ses' : 'Mes'} observations <small>${O.length || ''}</small></h2>
+  const obsC = `<section class="card f-obs"><h2>🔍 ${prof ? 'Ses' : 'Mes'} observations ${O.length ? `<small>${O.length}</small>` : ''}</h2>
     ${O.length ? `${kpiRow(st)}<div class="obs-grid">${O.slice().reverse().map(obsFig).join('')}</div>${obsLegende}${progres(C, O)}`
       : `<p class="muted">${prof ? 'Aucune observation de cet élève sur cette tablette.' : 'Pas encore d\'observation : touche « Me faire observer » avant ton match ; ton observateur met son nom et touche le terrain là où tes volants arrivent.'}</p>`}</section>`;
   const eloC = `<section class="card f-elo"><h2>🏆 Elobad</h2>${E ? eloKpis(E) + matchsHtml(E.M.slice(0, 3)) : '<p class="muted">Pas encore de match.</p>'}
@@ -488,7 +488,9 @@ function sitsDe(r){
 function mergeInto(C, r, cote){
   migre(C);
   if ((r.bu || r.u || 0) >= (C.bu || 0) && ((r.bes || []).length || r.bu)) Object.assign(C, { bes:r.bes, autres:r.autres || [], prio:r.prio || null, ref:r.ref || null, refPrio:r.refPrio || r.prio || null, bu:r.bu || r.u || 0 });
+  const supp = new Set(ROOT.sitSupp || []);
   sitsDe(r).forEach(x => {
+    if (supp.has(x.id)) return;
     let S = sitOf(C, x.id);
     if (!S) { S = { id:x.id, data:x.data, d:x.d, u:x.u || 0, env:x.env || null, real:[], journal:{}, prof:{} }; C.sits.push(S); }
     else if ((x.u || 0) > (S.u || 0)) { const ch = !memeSit(S.data, x.data); Object.assign(S, { data:x.data, d:x.d, u:x.u, env:x.env || S.env }); if (ch && cote === 'prof' && S.prof && S.prof.d) S.prof.nouv = true; }
@@ -536,6 +538,8 @@ function recevoirEtat(p){
     db.classes[p.elo.cls.id] = p.elo.cls; db.matches = (db.matches || []).concat(p.elo.m || []); db.masteryAwards = (db.masteryAwards || []).concat(p.elo.aw || []);
     db.activeClassId = p.elo.cls.id; localStorage.setItem(MOD.elobad.cle, JSON.stringify(db));
   }
+  ROOT.sitSupp = [...new Set((ROOT.sitSupp || []).concat(p.sitSupp || []))];
+  Object.values(ROOT.carnets).forEach(C => { C.sits = (C.sits || []).filter(S => !ROOT.sitSupp.includes(S.id)); });
   (p.carnets || []).forEach(r => mergeInto(carnet(r.c, r.n), r, 'eleve'));
   ROOT.groupe = g; save(); staleMod('nuage', 'elobad', 'badsitu');
   return (p.carnets || []).length;
@@ -723,7 +727,7 @@ function etatCycle(){
   return { t:'E', app:CFG.id, g, d:new Date().toISOString(),
     roster:R.map(x => { const p = nomPrenom(x.n, db); return [x.n, x.s || '', p.nom, p.prenom]; }),
     elo:ec ? { cls:ec, m:(db.matches || []).filter(m => m.classId === ec.id), aw:(db.masteryAwards || []).filter(a => a.classId === ec.id) } : null,
-    supp:ROOT.obsSupp || [],
+    supp:ROOT.obsSupp || [], sitSupp:ROOT.sitSupp || [],
     obs:avecObs ? Object.values(nu.obs || {}).filter(o => o.sh && o.sh.length && !(ROOT.obsSupp || []).includes(o.id) && (o.c === g || noms.has(normName(o.j)))).map(packObs) : [],
     carnets:Object.values(ROOT.carnets).filter(C => !C.aRanger && (C.c === g || noms.has(normName(C.n)))).map(packCarnet) };
 }
@@ -803,9 +807,11 @@ function choisirEleve(src){
     ${prop.length ? `<h3>Proposé</h3><div class="names">${prop.map(btn).join('')}</div>` : ''}
     <h3>Tous les élèves</h3><input id="rt-q" placeholder="🔎 Chercher un nom" style="width:100%;margin-bottom:8px" autocomplete="off">
     <div class="names" id="rt-list" style="max-height:40vh;overflow:auto">${L.map(btn).join('')}</div>
-    <div class="btn-row spread"><button class="btn ghost" data-x>Annuler</button>${src.aRanger ? '<button class="btn keep-txt" data-keep>✓ C\'est un nouvel élève</button>' : ''}</div>`, { wide:true });
+    <div class="btn-row spread"><button class="btn ghost" data-x>Annuler</button>${isProf() ? '<button class="btn red keep-txt" data-del>🗑 Supprimer ce travail</button>' : ''}${src.aRanger ? '<button class="btn keep-txt" data-keep>✓ C\'est un nouvel élève</button>' : ''}</div>`, { wide:true });
   m.querySelector('#rt-q').oninput = e => { const q = normName(e.target.value); m.querySelectorAll('#rt-list [data-k]').forEach(b => b.hidden = q && !normName(b.textContent).includes(q)); };
   m.querySelector('[data-x]').onclick = closeModal;
+  const del = m.querySelector('[data-del]'); if (del) del.onclick = () => { ROOT.sitSupp = [...new Set((ROOT.sitSupp || []).concat(src.sits.map(S => S.id)))];
+    delete ROOT.carnets[keyOf(src.c, src.n)]; save(); closeModal(); UI.key = null; go('home'); toast('🗑 Travail supprimé'); };
   const keep = m.querySelector('[data-keep]'); if (keep) keep.onclick = () => { delete src.aRanger; save(); closeModal(); render(); toast('✓ Fiche gardée pour cet élève'); };
   m.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const e = L.find(x => keyOf(x.c, x.n) === b.dataset.k); closeModal();
     const D = rattacher(src, e.c, e.n); UI.key = keyOf(D.c, D.n); go(UI.view === 'carnet' ? 'carnet' : 'home'); toast(`✓ Travail rattaché à ${e.n}`); });
@@ -977,6 +983,14 @@ const ACT = {
   openCarnet: el => { const C = carnet(el.dataset.c, el.dataset.n); save(); go('carnet', { key:keyOf(C.c, C.n) }); },
   needs: () => needsModal(curCarnet()),
   saveBs: () => { autoJoin(curCarnet()); render(); },
+  delSit: async el => { const C = curCarnet(), S = sitOf(C, el.dataset.id); if (!S) return;
+    if (!(await confirmBox('🗑 Supprimer la situation', `« ${esc(S.data.title || 'Situation sans titre')} » de ${esc(C.n)}, avec tes corrections et ta note. Elle ne reviendra pas si l'élève renvoie son PDF, et disparaîtra des tablettes avec 📲 l'état du cycle.`, 'Supprimer', true))) return;
+    C.sits = C.sits.filter(x => x !== S); ROOT.sitSupp = [...new Set((ROOT.sitSupp || []).concat(S.id))]; save(); render(); toast('🗑 Situation supprimée'); },
+  delFiche: async () => { const C = curCarnet(); if (!C) return;
+    if (!(await confirmBox('🗑 Supprimer la fiche', `Fiche de ${esc(C.n)} : besoins, situations, corrections et notes effacés de cette tablette (l'élève reste dans son groupe, ses observations et ses matchs sont gardés).`, 'Supprimer', true))) return;
+    ROOT.sitSupp = [...new Set((ROOT.sitSupp || []).concat(C.sits.map(S => S.id)))];
+    delete ROOT.carnets[keyOf(C.c, C.n)]; Object.keys(ROOT.alias || {}).forEach(k => { if (ROOT.alias[k] === keyOf(C.c, C.n)) delete ROOT.alias[k]; });
+    UI.key = null; save(); go('home'); toast('🗑 Fiche supprimée'); },
   dropNeed: el => { const C = curCarnet(), id = el.dataset.id; C.bes = C.bes.filter(x => x !== id); C.autres = (C.autres || []).filter(a => a.id !== id);
     if (C.prio === id) { C.prio = C.bes[0] || null; C.refPrio = C.prio; C.ref = C.prio ? new Date().toISOString() : null; }
     C.bu = C.u = Date.now(); save(); render(); toast('Besoin retiré'); },

@@ -191,3 +191,5 @@ main{width:95vw;max-width:none;margin:0 auto;padding:12px 0 40px;min-height:calc
 .nd-foot{position:sticky;bottom:-20px;background:#fff;padding:10px 0 12px;margin-bottom:-8px;border-top:1px solid #E1E7EF;z-index:3}
 .attente{display:flex;flex-direction:column;gap:4px;padding:10px 14px;margin:6px 0 10px;border-radius:16px;background:#FFF4E5;border:3px solid #F07E26}
 .attente .btn-row{margin-top:6px}
+.t-rouge{background:#CE0500}
+.tiles{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
