@@ -171,6 +171,9 @@ function eleves(c){
   return Object.values(map).sort((a, b) => a.localeCompare(b, 'fr'));
 }
 const seanceCls = () => { const s = NUAGE().seance; return s && s.c ? s.c : ''; };
+/* Groupe actif : le même partout (carnet, séance du nuage, noms proposés dans BadSitu, classe d'Elobad) */
+function groupeActif(){ const cls = classes(); return cls.includes(ROOT.groupe) ? ROOT.groupe : (cls.includes(seanceCls()) ? seanceCls() : cls[0] || ''); }
+function setGroupe(g){ if (ROOT.groupe === g) return; ROOT.groupe = g || null; save(); staleMod('nuage', 'badsitu', 'elobad'); }
 
 /* ---------------- Onglets : une seule appli, les modules s'affichent dedans ----------------
    Chaque module est chargé une fois dans un cadre (même adresse, mêmes données) et reste vivant :
@@ -181,7 +184,9 @@ const TAB = { cur:'carnet', stale:{} };
 function renderTabs(){
   const el = $('#tabs'); if (!el) return;
   const L = TABS.filter(t => !t.prof || isProf() || TAB.cur === t.k);
-  el.innerHTML = L.map(t => `<button class="tab ${TAB.cur === t.k ? 'on' : ''}" data-action="tab" data-k="${t.k}" aria-label="${t.nom}"><span class="ico">${t.ico}</span><span class="tl">${t.nom}</span></button>`).join('');
+  const g = ROOT.role ? groupeActif() : '';
+  el.innerHTML = L.map(t => `<button class="tab ${TAB.cur === t.k ? 'on' : ''}" data-action="tab" data-k="${t.k}" aria-label="${t.nom}"><span class="ico">${t.ico}</span><span class="tl">${t.nom}</span></button>`).join('')
+    + (g ? `<button class="grp-pill" data-action="grpPick" title="Groupe actif (toucher pour changer)">👥 <b>${esc(g)}</b></button>` : '');
   el.hidden = !ROOT.role;
 }
 function showTab(k, reload){
@@ -251,7 +256,7 @@ const modBtns = () => `<div class="mod-row">${Object.entries(MOD).filter(([k]) =
 
 /* ---------------- Élève : accueil (choix de son nom) ---------------- */
 function viewHomeEleve(){
-  const cls = classes(), c = UI.cls != null ? UI.cls : (seanceCls() || cls[0] || '');
+  const cls = classes(), c = groupeActif();
   const list = c ? eleves(c) : [], recent = Object.values(ROOT.carnets).sort((a, b) => b.u - a.u).slice(0, 6);
   return `<div class="home home-l">${frise(0)}
     <div class="card"><h2>📒 Qui es-tu ?</h2>
@@ -487,7 +492,7 @@ function viewClasses(){
       <div class="btn-row"><label class="btn primary keep-txt">📥 Choisir le fichier<input type="file" accept=".xlsx,.xls,.ods,.csv,.txt" hidden data-action="importClasse"></label></div></div>
     <div class="card"><h2>👥 Groupes</h2>${cls.length ? `<table class="tbl suivi"><thead><tr><th>Groupe</th><th>Élèves</th><th>Elobad</th><th></th></tr></thead><tbody>
       ${cls.map(c => { const ec = Object.values(elo.classes || {}).find(k => normName(k.name) === normName(c));
-        return `<tr><td><b>${esc(c)}</b></td><td>${(R[c] || []).length}</td><td>${ec ? `✓ ${ec.students.length}` : '–'}</td><td><button class="btn keep-txt" data-action="syncCls" data-c="${esc(c)}">↻ Envoyer à Elobad</button><label class="btn keep-txt">🏆 Importer des résultats Elobad<input type="file" accept=".json,application/json" hidden data-action="importElo" data-c="${esc(c)}"></label>${icoBtn('✎', 'Renommer le groupe', `data-action="renCls" data-c="${esc(c)}"`)}${icoBtn('🗑', 'Supprimer le groupe', `data-action="delCls" data-c="${esc(c)}"`)}</td></tr>`; }).join('')}</tbody></table>`
+        return `<tr class="${c === groupeActif() ? 'grp-on' : ''}"><td><button class="chip ${c === groupeActif() ? 'on' : ''}" data-action="pickCls" data-c="${esc(c)}">${c === groupeActif() ? '✓ ' : ''}${esc(c)}</button></td><td>${(R[c] || []).length}</td><td>${ec ? `✓ ${ec.students.length}` : '–'}</td><td><button class="btn keep-txt" data-action="syncCls" data-c="${esc(c)}">↻ Envoyer à Elobad</button><label class="btn keep-txt">🏆 Importer des résultats Elobad<input type="file" accept=".json,application/json" hidden data-action="importElo" data-c="${esc(c)}"></label>${icoBtn('✎', 'Renommer le groupe', `data-action="renCls" data-c="${esc(c)}"`)}${icoBtn('🗑', 'Supprimer le groupe', `data-action="delCls" data-c="${esc(c)}"`)}</td></tr>`; }).join('')}</tbody></table>`
       : '<p class="muted">Aucune liste pour le moment.</p>'}
       <p class="muted">✎ Renommer un groupe avec le nom d'un autre groupe les réunit (ex. 3 classes → « Vendredi »). Garçon / fille, ajouter ou retirer un élève : dans le nuage de points (✎ sur la liste), puis « ↻ Envoyer à Elobad ».</p></div>`;
 }
@@ -514,13 +519,13 @@ async function importClasse(f){
     const by = { [nom.trim()]:list };
     const nb = ecrireClasses(by);
     toast(`✓ Groupe « ${nom.trim()} » · ${list.length} élèves (${nb} nouveaux) · carnet, nuage et Elobad`, 4000);
-    UI.cls = Object.keys(by)[0]; render();
+    setGroupe(Object.keys(by)[0]); render();
   } catch(e) { toast('⚠️ ' + e.message, 3500); }
 }
 
 /* ---------------- Enseignant ---------------- */
 function viewProfHome(){
-  const cls = classes(), c = UI.cls != null ? UI.cls : (seanceCls() || cls[0] || '');
+  const cls = classes(), c = groupeActif();
   const L = c ? eleves(c).map(n => carnet(c, n, false) || { c, n, vide:true }) : [];
   const nb = Object.values(ROOT.carnets).length, aCorr = Object.values(ROOT.carnets).filter(C => C.sit && !(C.prof && C.prof.d)).length;
   return `<div class="home home-l">
@@ -734,6 +739,10 @@ async function importTravaux(files){
 const ACT = {
   go: el => { if (TAB.cur !== 'carnet') showTab('carnet'); go(el.dataset.view); },
   tab: el => showTab(el.dataset.k),
+  grpPick: () => { const cls = classes(); if (cls.length < 2) { if (isProf()) { showTab('carnet'); go('pClasses'); } return; }
+    const m = modal(`<h2>👥 Groupe actif</h2><p class="muted">Utilisé partout : carnet, nuage de points, BadSitu, Elobad.</p><div class="names">${cls.map(c => `<button class="name-btn ${c === groupeActif() ? 'has' : ''}" data-g="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+      <div class="btn-row"><button class="btn" data-g="">Fermer</button></div>`);
+    m.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { closeModal(); if (!b.dataset.g) return; setGroupe(b.dataset.g); if (TAB.cur !== 'carnet') showTab(TAB.cur, true); else render(); renderTabs(); }); },
   renCls: async el => { const c = el.dataset.c, n = ((await textBox('👥 Nouveau nom du groupe', c)) || '').trim(); if (!n || n === c) return;
     /* renommer avec le nom d'un groupe existant = réunir les deux groupes (ex. 3 classes → « Vendredi ») */
     const nu = readLS(MOD.nuage.cle) || {}; if (nu.roster && nu.roster[c]) { const L = (nu.roster[n] || []).concat(nu.roster[c]);
@@ -749,16 +758,16 @@ const ACT = {
         if (elo.activeClassId === k.id) elo.activeClassId = tgt.id; delete elo.classes[k.id]; });
       localStorage.setItem(MOD.elobad.cle, JSON.stringify(elo)); }
     Object.keys(ROOT.carnets).forEach(k => { const C = ROOT.carnets[k]; if (C.c === c) { delete ROOT.carnets[k]; C.c = n; const k2 = keyOf(n, C.n); if (!ROOT.carnets[k2] || (ROOT.carnets[k2].u || 0) < (C.u || 0)) ROOT.carnets[k2] = C; } });
-    save(); staleMod('nuage', 'elobad'); UI.cls = n; render(); toast('✓ Groupe renommé partout'); },
+    save(); staleMod('nuage', 'elobad'); setGroupe(n); render(); toast('✓ Groupe renommé partout'); },
   delCls: async el => { const c = el.dataset.c;
     if (!(await confirmBox('Supprimer le groupe', `Retirer la liste « ${esc(c)} » du nuage de points ? Les observations, carnets et le classement Elobad sont gardés.`, 'Supprimer', true))) return;
-    const nu = readLS(MOD.nuage.cle) || {}; if (nu.roster) delete nu.roster[c]; localStorage.setItem(MOD.nuage.cle, JSON.stringify(nu)); staleMod('nuage'); UI.cls = null; render(); },
+    const nu = readLS(MOD.nuage.cle) || {}; if (nu.roster) delete nu.roster[c]; localStorage.setItem(MOD.nuage.cle, JSON.stringify(nu)); staleMod('nuage'); if (ROOT.groupe === c) setGroupe(null); render(); },
   syncCls: el => { const c = el.dataset.c, L = (NUAGE().roster[c] || []).map(x => { const n = typeof x === 'string' ? x : x.n, w = n.split(' ');
       return { n, nom:w[0], prenom:w.slice(1).join(' '), s:x.s || '' }; });
     ecrireClasses({ [c]:L }); toast('✓ Liste envoyée à Elobad'); render(); },
   setRole: el => { if (el.dataset.r === 'prof') pinPad(() => { ROOT.role = 'prof'; UI.unlocked = true; sessionStorage.setItem(ROOT_KEY + '_prof', '1'); save(); staleMod('nuage', 'elobad'); go('home'); }); else { ROOT.role = 'eleve'; save(); go('home'); } },
   swRole: () => { if (isProf()) { UI.unlocked = false; sessionStorage.removeItem(ROOT_KEY + '_prof'); ROOT.role = 'eleve'; save(); staleMod('nuage', 'elobad'); go('home'); } else pinPad(() => { ROOT.role = 'prof'; UI.unlocked = true; sessionStorage.setItem(ROOT_KEY + '_prof', '1'); save(); staleMod('nuage', 'elobad'); go('home'); }); },
-  pickCls: el => go('home', { cls:el.dataset.c }),
+  pickCls: el => { setGroupe(el.dataset.c); go(UI.view === 'pClasses' ? 'pClasses' : 'home'); },
   openMe: el => { const C = carnet(el.dataset.c, el.dataset.n); save(); go('carnet', { key:keyOf(C.c, C.n), edit:false }); },
   addMe: async el => { const n = await textBox('Ton nom et ton prénom', ''); if (!n) return;
     const c = el.dataset.c || (await textBox('Ta classe (ex. 2nde 4)', '')) || ''; const C = carnet(c.trim(), n); save(); go('carnet', { key:keyOf(C.c, C.n), edit:false }); },

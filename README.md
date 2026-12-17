@@ -11,9 +11,9 @@ Un seul site qui regroupe les 3 modules et le **carnet de progrès** de l'élèv
 
 Une seule appli : les onglets en haut (📒 Carnet · 🔍 Nuage de points · ✏️ BadSitu · 🏆 Elobad, ce dernier en mode prof) affichent les modules dans l'appli, sans en sortir, et chacun garde son état quand on passe de l'un à l'autre. Mêmes données partout : le carnet lit directement les observations du nuage, la situation de BadSitu et le classement Elobad.
 
-**Groupes** (prof → 👥) : un fichier importé (export Pronote, Excel ou CSV) = un groupe que l'enseignant nomme (ex. « Vendredi »), même si les élèves viennent de plusieurs classes. Il sert au carnet, au nuage de points et à Elobad (élèves à 100 ELO, ceux déjà présents gardent leur ELO). Renommer un groupe avec le nom d'un autre les réunit. L'import du nuage de points passe aussi par là.
+**Groupes** (prof → 👥), **seul endroit où l'on importe une liste** (les imports de liste du nuage et d'Elobad sont retirés) : un fichier importé (export Pronote, Excel ou CSV) = un groupe que l'enseignant nomme (ex. « Vendredi »), même si les élèves viennent de plusieurs classes. Il sert au carnet, au nuage de points et à Elobad (élèves à 100 ELO, ceux déjà présents gardent leur ELO). Renommer un groupe avec le nom d'un autre les réunit. Le **groupe actif** (pastille 👥 dans la barre d'onglets, touchée pour changer) est utilisé partout : carnet, séance du nuage de points, noms proposés dans BadSitu (« Nom et prénom »), classe affichée dans Elobad.
 
-**Résultats Elobad d'un autre appareil** (👥 Groupes → 🏆, ou « Importer JSON » dans l'onglet Elobad) : la sauvegarde JSON d'Elobad (ancien ou nouveau format) est **ajoutée** au groupe, sans rien effacer. Élèves retrouvés par leur nom, matchs et maîtrises ajoutés, points ELO additionnés ; un fichier importé deux fois n'est compté qu'une fois.
+**Résultats Elobad d'un autre appareil** (👥 Groupes → 🏆) : la sauvegarde JSON d'Elobad (ancien ou nouveau format) est **ajoutée** au groupe, sans rien effacer. Élèves retrouvés par leur nom, matchs et maîtrises ajoutés, points ELO additionnés ; un fichier importé deux fois n'est compté qu'une fois.
 
 ## Le parcours de l'élève (carnet en 6 étapes)
 

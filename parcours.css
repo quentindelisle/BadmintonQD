@@ -111,3 +111,5 @@ body.in-module #frames iframe{width:100%;height:100%;border:0;display:block}
 body.in-module #frames iframe[hidden]{display:none}
 body.in-module #topbar,body.in-module main,body.in-module #signature,body.in-module #app-version{display:none}
 @media (max-width:700px){ #tabs .tab .tl{display:none} }
+#tabs .grp-pill{flex:none;align-self:center;border:2px solid #fff;background:rgba(255,255,255,.14);color:#fff;border-radius:999px;padding:4px 12px;font-size:14px;max-width:24vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbl.suivi tr.grp-on{background:#F3F5FC}

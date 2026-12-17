@@ -37,7 +37,7 @@ for (const M of MODULES) {
   const idx = path.join(dest, 'index.html'); let h = fs.readFileSync(idx, 'utf8');
   if (!h.includes('../retour.js')) h = h.replace(/<\/body>/i, '<script src="../retour.js"></script>\n</body>');
   /* pont : un seul code enseignant (nuage, Elobad) ; chargé après le code du module */
-  if (M.dir !== 'badsitu' && !h.includes('../pont.js')) h = h.replace(/<\/body>/i, '<script src="../pont.js"></script>\n</body>');
+  if (!h.includes('../pont.js')) h = h.replace(/<\/body>/i, '<script src="../pont.js"></script>\n</body>');
   fs.writeFileSync(idx, h);
   fs.writeFileSync(path.join(dest, M.sw), SW_MODULE);
 }
