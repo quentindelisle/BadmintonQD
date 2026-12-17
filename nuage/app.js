@@ -24,9 +24,11 @@ const dotStroke = T => T.id === 'N' ? '#4B5563' : '#fff';
 let ROOT;
 function loadRoot(){
   try { ROOT = JSON.parse(localStorage.getItem(ROOT_KEY) || 'null'); } catch(e){ ROOT = null; }
-  ROOT = Object.assign({ role:null, pin:'0000', appUrl:'', seance:null, obs:{}, panes:{ g:null, d:null }, mir:{ g:false, d:true }, roster:{}, duo:null }, ROOT || {});
+  ROOT = Object.assign({ role:null, pin:'0000', appUrl:'', seance:null, obs:{}, panes:{ g:null, d:null }, mir:{ g:true, d:false }, roster:{}, duo:null }, ROOT || {});
   ROOT.roster = normRoster(ROOT.roster || {});
-  ROOT.panes = Object.assign({ g:null, d:null }, ROOT.panes); ROOT.mir = Object.assign({ g:false, d:true }, ROOT.mir);
+  ROOT.panes = Object.assign({ g:null, d:null }, ROOT.panes); ROOT.mir = Object.assign({ g:true, d:false }, ROOT.mir);
+  /* 2.7 : demi-terrain gauche à gauche de l'écran, demi-terrain droit à droite (filet au milieu) */
+  if (!ROOT.mirV) { ROOT.mir = { g:true, d:false }; ROOT.mirV = 2; }
 }
 /* Liste de classe : { classe: [ { n:'Nom Prénom', s:'F' | 'G' | '' } ] } (les anciennes listes de noms sont converties) */
 function normRoster(R){
@@ -308,10 +310,13 @@ function stats(sh){
   const ins = sh.filter(s => !s.f), n = sh.length;
   const z = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], dep = [0, 0, 0], wid = [0, 0, 0];
   ins.forEach(s => { const [i, j] = zoneOf(s); z[i][j]++; dep[i]++; wid[j]++; });
-  const h = hull(ins), esp = Math.min(100, Math.round(area(h) / ((C.L - C.NET) * (C.SO - C.SI)) * 100));
+  /* pourcentage valorisé : une zone n'est atteinte que si au moins 2 volants y tombent ;
+     l'espace est calculé sur les seuls volants de ces zones (un volant isolé ne gonfle plus le %) */
+  const zmin = CFG.zoneMin || 2, val = ins.filter(s => { const [i, j] = zoneOf(s); return z[i][j] >= zmin; });
+  const h = hull(val), esp = Math.min(100, Math.round(area(h) / ((C.L - C.NET) * (C.SO - C.SI)) * 100));
   return { n, nin:ins.length, t:Object.fromEntries(TYPES.map(T => [T.id, sh.filter(s => s.t === T.id).length])),
     win:sh.filter(s => s.p && !s.f).length, out:sh.filter(s => s.f === 1).length, net:sh.filter(s => s.f === 2).length, z, dep, wid, hull:h, esp,
-    zones:z.flat().filter(v => v > 0).length, centres:pct(wid[1], ins.length) };
+    zones:z.flat().filter(v => v >= zmin).length, isol:ins.length - val.length, centres:pct(wid[1], ins.length) };
 }
 
 /* ---------------- Repères AFL1 (CA4, référentiel LMC) ----------------
@@ -322,7 +327,7 @@ function afl1(st){
   const E = CFG.eje, F = CFG.fautes, pT = id => pct(st.t[id], st.n);
   const fautes = pct(st.out + st.net, st.n);
   const eje = !st.nin ? 1 : st.centres >= E.centres ? 1 : st.esp >= E.d4 ? 4 : st.esp >= E.d3 ? 3 : st.esp >= E.d2 ? 2 : 1;
-  const ejeTxt = st.centres >= E.centres ? `${st.centres} % des volants au centre` : `${st.esp} % de l'espace exploité`;
+  const ejeTxt = st.centres >= E.centres ? `${st.centres} % des volants au centre` : `${st.esp} % d'espace valorisé`;
   const varie = TYPES.every(T => pT(T.id) >= 15);
   const traj = pT('N') >= 50 ? { d:2, txt:'Trajectoires souvent à plat' }
     : varie && pT('A') >= 25 ? { d:4, txt:'Trajectoires variées, attaque fréquente' }
@@ -392,8 +397,9 @@ function resultCourt(sh, filt){
 function bar(label, v, tot, c){ const p = pct(v, tot); return `<div class="sbar"><span class="sl">${label}</span><span class="sb"><i style="width:${p}%;background:${c}"></i></span><b>${p}%</b><small>${v}</small></div>`; }
 function statPanel(sh){
   const st = stats(sh);
-  return `<div class="kpis"><div class="kpi"><b>${st.n}</b><span>🏸 frappes</span></div><div class="kpi"><b>${st.esp}%</b><span>📐 espace</span></div>
-      <div class="kpi"><b>${st.zones}/9</b><span>▦ zones</span></div><div class="kpi"><b>${st.win}</b><span>⭐ points</span></div><div class="kpi"><b>${st.out + st.net}</b><span>✖ fautes</span></div></div>
+  return `<div class="kpis"><div class="kpi"><b>${st.n}</b><span>🏸 frappes</span></div><div class="kpi"><b>${st.esp}%</b><span>📐 espace valorisé</span></div>
+      <div class="kpi"><b>${st.zones}/9</b><span>▦ zones atteintes</span></div><div class="kpi"><b>${st.win}</b><span>⭐ points</span></div><div class="kpi"><b>${st.out + st.net}</b><span>✖ fautes</span></div></div>
+    <p class="esp-note">Espace valorisé : une zone ne compte qu'à partir de ${CFG.zoneMin || 2} volants${st.isol ? ` · ${st.isol} volant${st.isol > 1 ? 's' : ''} isolé${st.isol > 1 ? 's' : ''} non compté${st.isol > 1 ? 's' : ''}` : ''}.</p>
     <h3>Trajectoires</h3>${TYPES.map(T => bar(`${lab(T)} <small>${T.trajet}</small>`, st.t[T.id], st.n, T.id === 'N' ? '#C9CED6' : T.c)).join('')}
     <h3>Profondeur</h3>${DEPTH.map((d, i) => bar(d, st.dep[i], st.nin, ['#86DC96', '#3FB65C', '#0B4F1C'][i])).join('')}
     <h3>Largeur</h3>${WIDTH.map((d, i) => bar(d, st.wid[i], st.nin, ['#5EBA92', '#2C9468', '#5EBA92'][i])).join('')}
@@ -674,7 +680,7 @@ function exportExcel(){
     TYPES.forEach(T => { o[T.nom + ' %'] = pct(s.t[T.id], s.n); });
     DEPTH.forEach((d, i) => { o[d + ' %'] = pct(s.dep[i], s.nin); }); WIDTH.forEach((d, i) => { o[d + ' %'] = pct(s.wid[i], s.nin); });
     const A = afl1(s);
-    Object.assign(o, { 'Espace couvert %':s.esp, 'Volants au centre %':s.centres, 'Zones utilisées /9':s.zones, 'Points gagnants':s.win, 'Fautes dehors':s.out, 'Fautes filet':s.net,
+    Object.assign(o, { 'Espace valorisé %':s.esp, 'Volants au centre %':s.centres, 'Zones atteintes (2 volants) /9':s.zones, 'Points gagnants':s.win, 'Fautes dehors':s.out, 'Fautes filet':s.net,
       'Indice EJE (degré)':s.n ? A.eje : '', 'Indice trajectoires (degré)':A.traj.d, 'Indice efficacité (degré)':A.eff.d, 'Pistes de travail':besoins(s).map(b => b[1]).join(' · ') }); return o; });
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(syn), 'Synthèse');

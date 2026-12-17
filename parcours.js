@@ -97,17 +97,19 @@ function hull(pts){
 function area(poly){ if (poly.length < 3) return 0; let a = 0; for (let i = 0; i < poly.length; i++) { const j = (i + 1) % poly.length; a += poly[i].x * poly[j].y - poly[j].x * poly[i].y; } return Math.abs(a) / 2; }
 function stats(sh){
   const ins = sh.filter(s => !s.f), n = sh.length, dx = (CT.L - CT.NET) / 3, dy = (CT.SO - CT.SI) / 3;
-  const dep = [0, 0, 0], wid = [0, 0, 0], z = new Set();
-  ins.forEach(s => { const i = Math.min(2, Math.max(0, Math.floor((s.x - CT.NET) / dx))), j = Math.min(2, Math.max(0, Math.floor((s.y - CT.SI) / dy)));
-    dep[i]++; wid[j]++; z.add(i * 3 + j); });
-  const esp = Math.min(100, Math.round(area(hull(ins)) / ((CT.L - CT.NET) * (CT.SO - CT.SI)) * 100));
+  const zoneOf = s => [Math.min(2, Math.max(0, Math.floor((s.x - CT.NET) / dx))), Math.min(2, Math.max(0, Math.floor((s.y - CT.SI) / dy)))];
+  const dep = [0, 0, 0], wid = [0, 0, 0], z = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  ins.forEach(s => { const [i, j] = zoneOf(s); dep[i]++; wid[j]++; z[i][j]++; });
+  /* espace valorisé (comme le nuage 2.7) : une zone ne compte qu'à partir de 2 volants, les volants isolés ne gonflent pas le % */
+  const zmin = CFG.zoneMin || 2, val = ins.filter(s => { const [i, j] = zoneOf(s); return z[i][j] >= zmin; });
+  const esp = Math.min(100, Math.round(area(hull(val)) / ((CT.L - CT.NET) * (CT.SO - CT.SI)) * 100));
   const t = id => sh.filter(s => s.t === id).length;
   return { n, nin:ins.length, D:t('D'), N:t('N'), A:t('A'), win:sh.filter(s => s.p && !s.f).length,
-    out:sh.filter(s => s.f === 1).length, net:sh.filter(s => s.f === 2).length, dep, wid, esp, zones:z.size, centres:pct(wid[1], ins.length) };
+    out:sh.filter(s => s.f === 1).length, net:sh.filter(s => s.f === 2).length, dep, wid, esp, zones:z.flat().filter(v => v >= zmin).length, isol:ins.length - val.length, centres:pct(wid[1], ins.length) };
 }
 /* Indicateurs suivis (sens : +1 = plus c'est mieux, -1 = moins c'est mieux) */
 const IND = {
-  espace:   { nom:'Espace de jeu exploité',      s:+1, v:st => st.esp },
+  espace:   { nom:'Espace de jeu (valorisé)',      s:+1, v:st => st.esp },
   fond:     { nom:'Volants au fond',             s:+1, v:st => pct(st.dep[2], st.nin) },
   avant:    { nom:'Volants à l\'avant',          s:+1, v:st => pct(st.dep[0], st.nin) },
   cotes:    { nom:'Volants sur les côtés',       s:+1, v:st => pct(st.wid[0] + st.wid[2], st.nin) },
@@ -333,7 +335,7 @@ function viewHomeEleve(){
 
 /* ---------------- Fiche de l'élève (élève et enseignant) ---------------- */
 function kpiRow(st){
-  return `<div class="kpis"><div class="kpi"><b>${st.n}</b><span>🏸 frappes</span></div><div class="kpi"><b>${st.esp}%</b><span>📐 espace</span></div>
+  return `<div class="kpis"><div class="kpi"><b>${st.n}</b><span>🏸 frappes</span></div><div class="kpi"><b>${st.esp}%</b><span>📐 espace valorisé</span></div>
     <div class="kpi"><b>${pct(st.A, st.n)}%</b><span>↘ offensif</span></div><div class="kpi"><b>${pct(st.out + st.net, st.n)}%</b><span>✖ fautes</span></div></div>`;
 }
 /* l'élève revient de BadSitu : sa situation entre (ou se met à jour) toute seule dans sa fiche */

@@ -225,3 +225,5 @@ body.obs-mode #app-version{bottom:4px}
 .adv-l{display:flex;flex-direction:column;gap:6px;font-weight:800;color:var(--navy)}
 .adv-l input{font-size:18px;padding:10px 12px;border-radius:14px}
 .obs-wrap.duo .pane-msg{overflow:hidden}.obs-wrap.duo .pane-msg .legend{flex-wrap:nowrap;gap:3px}.obs-wrap.duo .pane-msg .lg{font-size:11px;padding:0 6px 0 2px;white-space:nowrap}
+/* 2.7 : note sous les chiffres clés (espace valorisé) */
+.esp-note{margin:-4px 0 10px;font-size:12px;color:#4B5563}
