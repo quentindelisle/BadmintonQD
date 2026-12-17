@@ -52,9 +52,9 @@
       if (inp && L.length) { var dl = document.createElement('datalist'); dl.id = 'bad-eleves';
         L.map(function(x){ return x.n || x; }).sort().forEach(function(n){ var o = document.createElement('option'); o.value = n; dl.appendChild(o); });
         document.body.appendChild(dl); inp.setAttribute('list', 'bad-eleves'); inp.setAttribute('autocomplete', 'off'); }
-      /* dans l'appli : un gros bouton pour revenir à la fiche, la situation y entre toute seule */
+      /* dans l'appli : un gros bouton : l'élève enregistre sa situation dans sa fiche (rien n'y entre sans ce bouton) */
       if (window.parent !== window && typeof parent.finSituation === 'function') {
-        var fin = document.createElement('button'); fin.type = 'button'; fin.id = 'bad-fin'; fin.textContent = '✅ J\'ai fini : retour à ma fiche';
+        var fin = document.createElement('button'); fin.type = 'button'; fin.id = 'bad-fin'; fin.textContent = prof ? '↩ Retour à la fiche' : '💾 Enregistrer dans ma fiche';
         fin.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:99999;padding:12px 20px;border:0;border-radius:999px;background:#1F8D6B;color:#fff;font:800 17px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3);cursor:pointer';
         fin.onclick = function(){ try { if (typeof saveState === 'function') saveState(); } catch(e){} parent.finSituation(); };
         document.body.appendChild(fin);

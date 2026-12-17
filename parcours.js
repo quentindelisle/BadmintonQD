@@ -338,7 +338,16 @@ function kpiRow(st){
   return `<div class="kpis"><div class="kpi"><b>${st.n}</b><span>🏸 frappes</span></div><div class="kpi"><b>${st.esp}%</b><span>📐 espace valorisé</span></div>
     <div class="kpi"><b>${pct(st.A, st.n)}%</b><span>↘ offensif</span></div><div class="kpi"><b>${pct(st.out + st.net, st.n)}%</b><span>✖ fautes</span></div></div>`;
 }
-/* l'élève revient de BadSitu : sa situation entre (ou se met à jour) toute seule dans sa fiche */
+/* situation écrite dans BadSitu mais pas encore enregistrée dans la fiche (l'élève doit l'enregistrer lui-même) */
+function enAttente(C){
+  if (isProf() || !C || !C.bsOpen) return false;
+  const st = bsState(), s = bsCurrent();
+  if (bsVide(s) || !st || normName(st.meta && st.meta.studentName) !== normName(C.n)) return false;
+  if (C.bsOpen === 'new') return !(s._bqd && s._bqd !== 'new') && !C.sits.some(x => memeSit(x.data, s));
+  const S = sitOf(C, C.bsOpen); return !!S && !(s._bqd && s._bqd !== S.id && s._bqd !== 'new') && !memeSit(S.data, s);
+}
+/* l'élève enregistre (bouton « 💾 Enregistrer » de BadSitu ou de sa fiche) : sa situation entre (ou se met à jour) dans sa fiche.
+   Écrire dans BadSitu ne suffit pas : rien n'entre dans la fiche sans cet enregistrement. */
 function autoJoin(C){
   if (isProf() || !C || !C.bsOpen) return;
   const st = bsState(), s = bsCurrent();
@@ -356,7 +365,7 @@ function autoJoin(C){
   setTimeout(() => toast('📎 Ta situation est mise à jour dans ta fiche'), 50);
 }
 /* bouton « J'ai fini » de BadSitu (pont.js) */
-window.finSituation = function(){ if (TAB.cur !== 'carnet') showTab('carnet'); const C = curCarnet(); if (C) { autoJoin(C); UI.view = 'carnet'; render(); } };
+window.finSituation = function(){ const C = curCarnet(); if (C) autoJoin(C); UI.view = C ? 'carnet' : 'home'; if (TAB.cur !== 'carnet') showTab('carnet'); else render(); };
 function sitBloc(C, S, prof){
   const P = S.prof || {};
   const etat = !P.d ? (S.env ? `📤 rendue le ${fdate(S.env)}${prof ? ' · à corriger' : ' · le prof va la regarder'}` : prof ? '✎ à corriger' : '✎ pas encore rendue')
@@ -380,7 +389,6 @@ function sitBloc(C, S, prof){
   return h + '</div>';
 }
 function viewFiche(C){
-  autoJoin(C);
   const prof = isProf(), O = obsOf(C), st = stats(O.flatMap(o => o.sh)), sug = suggestions(st), E = eloOf(C);
   const T = (ico, nom, act, cls = '') => `<button class="tile ${cls}" ${act}><span class="ico">${ico}</span><span>${nom}</span></button>`;
   const tiles = `<div class="tiles">
@@ -395,7 +403,9 @@ function viewFiche(C){
       : `<p>${prof ? 'Pas encore de besoin choisi.' : 'Identifie un ou deux besoins à travailler.'}</p>`}
     ${sug.length ? `<p class="muted">Le nuage de points repère : ${sug.slice(0, 4).map(id => esc(besoinTxt(C, id))).join(' · ')}</p>` : ''}
     ${prof ? '' : `<div class="btn-row"><button class="btn primary keep-txt" data-action="needs">🧭 ${B.length ? 'Changer' : 'Choisir'} mes besoins</button></div>`}</section>`;
-  const sitsC = `<section class="card f-sit"><h2>✏️ ${prof ? 'Ses' : 'Mes'} situations <small>${C.sits.length || ''}</small></h2>
+  const att = enAttente(C) ? `<div class="attente"><b>⚠️ Ta situation « ${esc(bsCurrent().title || 'sans titre')} » n'est pas enregistrée.</b><span>Elle ne compte pas tant que tu ne l'as pas enregistrée dans ta fiche.</span>
+      <div class="btn-row"><button class="btn primary keep-txt" data-action="saveBs">💾 Enregistrer dans ma fiche</button><button class="btn keep-txt" data-action="tab" data-k="badsitu">✏️ Continuer dans BadSitu</button></div></div>` : '';
+  const sitsC = `<section class="card f-sit"><h2>✏️ ${prof ? 'Ses' : 'Mes'} situations <small>${C.sits.length || ''}</small></h2>${att}
     ${C.sits.length ? C.sits.slice().reverse().map(S => sitBloc(C, S, prof)).join('') : `<p class="muted">${prof ? 'Pas encore de situation reçue.' : 'Écris dans BadSitu une situation qui travaille ton besoin.'}</p>`}
     <div class="btn-row"><button class="btn ${C.sits.length ? '' : 'primary'} keep-txt" data-action="newSit">➕ Nouvelle situation</button>${prof ? '' : openPdfBtn()}</div></section>`;
   const obsC = `<section class="card f-obs"><h2>🔍 ${prof ? 'Ses' : 'Mes'} observations <small>${O.length || ''}</small></h2>
@@ -966,6 +976,7 @@ const ACT = {
   ranger: el => { const C = ROOT.carnets[keyOf(el.dataset.c, el.dataset.n)]; if (C) choisirEleve(C); },
   openCarnet: el => { const C = carnet(el.dataset.c, el.dataset.n); save(); go('carnet', { key:keyOf(C.c, C.n) }); },
   needs: () => needsModal(curCarnet()),
+  saveBs: () => { autoJoin(curCarnet()); render(); },
   dropNeed: el => { const C = curCarnet(), id = el.dataset.id; C.bes = C.bes.filter(x => x !== id); C.autres = (C.autres || []).filter(a => a.id !== id);
     if (C.prio === id) { C.prio = C.bes[0] || null; C.refPrio = C.prio; C.ref = C.prio ? new Date().toISOString() : null; }
     C.bu = C.u = Date.now(); save(); render(); toast('Besoin retiré'); },
