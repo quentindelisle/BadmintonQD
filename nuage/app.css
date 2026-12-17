@@ -254,3 +254,22 @@ button.ph-name{background:none;border:0;padding:0;margin:0;text-align:left;font:
    au lieu de cacher les boutons de la colonne de gauche */
 body.obs-mode #bad-retour{top:calc(6px + env(safe-area-inset-top,0px))!important;bottom:auto!important;left:10px!important;width:44px!important;height:44px!important;font-size:22px!important;line-height:38px!important}
 @media (max-height:500px){ body.obs-mode #bad-retour{top:2px!important;width:36px!important;height:36px!important;font-size:18px!important;line-height:30px!important} }
+/* 2.11 : 1 observateur, la colonne de gauche n'a plus d'ascenseur : la légende se réduit (puis disparaît)
+   et « Annuler » / « Fin de l'observation » restent toujours visibles en bas */
+.obs-wrap.solo .pane-top{overflow:hidden}
+.obs-wrap.solo .pane-top>.pane-msg{flex:0 1 auto;min-height:0;overflow:hidden}
+@media (max-height:620px){ .obs-wrap.solo .cancel-foot{min-height:36px;font-size:13px;padding:4px 8px} .obs-wrap.solo .fin-foot{min-height:42px;font-size:14px;padding:4px 8px} .obs-wrap.solo .pane-top{gap:6px} }
+/* 2.11 : espace valorisé par match */
+.tchip.esp{background:#E8EBFA;color:#000091}
+.esp-lbl text{font-size:34px;font-weight:900;text-anchor:middle}
+.esp-chip{color:#000091;font-weight:800}
+.esp-per{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.esp-per span{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;border:2px solid var(--c);font-size:13px;font-weight:700}
+.esp-per i{width:12px;height:12px;border-radius:50%;background:var(--c)}
+.esp-per b{color:var(--c)}
+/* 2.11 : 2 observateurs sur une tablette moyenne : le nom passe sur sa propre ligne plutôt que de disparaître */
+.obs-wrap.duo .pane-head{flex-wrap:wrap;row-gap:4px}
+.obs-wrap.duo .ph-name{min-width:130px}
+.obs-wrap.duo .ph-btns,.obs-wrap.duo .ph-cnt{flex-shrink:0}
+@media (max-width:1200px){ .obs-wrap.duo .pane-msg .legend{display:none} .obs-wrap.duo .ph-cnt{flex-wrap:nowrap} }
+.obs-wrap .pane-form{overflow-y:auto;min-height:0}

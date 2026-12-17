@@ -113,6 +113,7 @@ function paneSVG(side){
       <rect x="${C.NET - OWN - 10}" y="${-SIDE}" width="${OWN + 10}" height="${C.W + 2 * SIDE}" fill="#E1000F" opacity=".22"/>
       <g class="own-lbl" transform="translate(${C.NET - OWN / 2} ${C.W / 2}) scale(${mir ? -1 : 1} 1) rotate(${mir ? 90 : -90})"><text y="12">✖ FILET</text></g>
       <rect class="tint" x="${C.NET}" y="${-C.M}" width="${C.L - C.NET + C.M}" height="${C.W + 2 * C.M}" fill="#fff" opacity="0"/>
+      ${(() => { const h = stats(sh).hull; return h.length >= 3 ? `<polygon class="esp-live" points="${ptsAttr(h)}" fill="#000091" fill-opacity=".10" stroke="#000091" stroke-width="5" stroke-dasharray="16 10" stroke-linejoin="round" pointer-events="none"/>` : ''; })()}
       <g class="dots">${sh.map(s => shotDot(s, s === last)).join('')}</g>
       <g class="live"></g>
     </g></svg>`;
@@ -128,7 +129,7 @@ function paneHead(side){
   return `<div class="pane-top"><div class="pane-head">
     <button class="ph-name" data-action="rename" data-side="${side}" title="Changer les noms"><b>${esc(o.j)}</b><small>${o.o ? `👀 ${esc(o.o)}` : '👀 —'} ✎</small></button>
     <div class="ph-cnt">${TYPES.map(T => `<span class="tchip tc-${T.id}" style="--c:${T.c}" title="${T.nom}">${n(T.id)}</span>`).join('')}
-      <span class="tchip star" title="Points gagnants">⭐ ${o.sh.filter(s => s.p && !s.f).length}</span><span class="tchip flt" title="Fautes">✖ ${o.sh.filter(s => s.f).length}</span></div>
+      <span class="tchip star" title="Points gagnants">⭐ ${o.sh.filter(s => s.p && !s.f).length}</span><span class="tchip flt" title="Fautes directes">✖ ${o.sh.filter(s => s.f).length}</span><span class="tchip esp" title="Espace valorisé de ce match">📐 ${stats(o.sh).esp}%</span></div>
     <div class="ph-btns">
       <button class="btn ico-btn small" data-action="undo" data-side="${side}" aria-label="Annuler la dernière frappe" title="Annuler la dernière frappe" ${o.sh.length ? '' : 'disabled'}>↶</button>
       <button class="btn ico-btn small" data-action="mirror" data-side="${side}" aria-label="Changer de côté" title="Changer de côté">⇄</button>
@@ -322,6 +323,15 @@ function stats(sh){
     zones:z.flat().filter(v => v >= zmin).length, isol:ins.length - val.length, centres:pct(wid[1], ins.length) };
 }
 
+/* Espace valorisé : calculé pour CHAQUE match (fiche), puis moyenne des matchs ; le reste des stats porte sur toutes les frappes */
+const MATCH_C = ['#000091', '#D0161B', '#1F8D6B', '#B8860B', '#8A2BE2', '#0E7490', '#C2410C', '#4B5563'];
+function statsOf(fiches){
+  const st = stats(fiches.flatMap(o => o.sh));
+  const per = fiches.map((o, i) => ({ o, st:stats(o.sh), c:MATCH_C[i % MATCH_C.length] })).filter(x => x.st.nin);
+  if (per.length) st.esp = Math.round(per.reduce((t, x) => t + x.st.esp, 0) / per.length);
+  st.per = per; return st;
+}
+const centroid = h => ({ x:h.reduce((t, p) => t + p.x, 0) / h.length, y:h.reduce((t, p) => t + p.y, 0) / h.length });
 /* ---------------- Repères AFL1 (CA4, référentiel LMC) ----------------
    Indices tirés du nuage de points seulement : ils se croisent avec ce que
    l'enseignant observe (déplacement, replacement, frappe, anticipation). */
@@ -338,7 +348,7 @@ function afl1(st){
     : pT('A') < 15 ? { d:2, txt:'Peu de trajectoires offensives' }
     : { d:2, txt:'Trajectoires peu variées' };
   const eff = fautes >= F.beaucoup ? { d:2, txt:`Beaucoup de fautes directes (${fautes} %)` }
-    : fautes >= F.peu ? { d:3, txt:`Peu de fautes directes (${fautes} %)` } : { d:4, txt:`Efficacité importante (${fautes} % de fautes)` };
+    : fautes >= F.peu ? { d:3, txt:`Peu de fautes directes (${fautes} %)` } : { d:4, txt:`Efficacité importante (${fautes} % de fautes directes)` };
   return { eje, ejeTxt, traj, eff, petit:st.n < CFG.minFrappes };
 }
 /* Pistes de travail, rangées par familles de situations BadSitu */
@@ -384,7 +394,7 @@ function players(all = isProf()){
 const partStats = P => { const L = P.part.map(id => ROOT.obs[id]).filter(Boolean); return { n:L.length, sh:L.reduce((t, o) => t + o.sh.length, 0), list:L }; };
 const classes = () => [...new Set(players().map(p => p.c))].sort((a, b) => a.localeCompare(b, 'fr'));
 
-function resultCourt(sh, filt){
+function resultCourt(sh, filt, per){
   const list = sh.filter(s => filt === 'all' || (filt === 'win' ? s.p && !s.f : filt === 'flt' ? s.f : s.t === filt));
   const st = stats(list), dx = (C.L - C.NET) / 3, dy = (C.SO - C.SI) / 3;
   const grid = [1, 2].map(k => `<line x1="${C.NET + k * dx}" y1="${C.SI}" x2="${C.NET + k * dx}" y2="${C.SO}"/><line x1="${C.NET}" y1="${C.SI + k * dy}" x2="${C.L}" y2="${C.SI + k * dy}"/>`).join('');
@@ -393,20 +403,25 @@ function resultCourt(sh, filt){
       <text x="${C.NET + (i + .5) * dx}" y="${C.SI + (j + .5) * dy + 9}">${p}%</text>`; }).join('')).join('') : '';
   return `<svg class="res-svg" viewBox="${-C.M} ${-C.M} ${C.L + 2 * C.M} ${C.W + 2 * C.M}">${SVG_DEFS}${courtSVG({ hl:true })}
     <g class="zcells">${cells}</g><g stroke="#fff" stroke-width="3" stroke-dasharray="14 12" opacity=".8">${grid}</g>
-    ${st.hull.length >= 3 ? `<polygon points="${ptsAttr(st.hull)}" fill="#000091" fill-opacity=".14" stroke="#000091" stroke-width="7" stroke-linejoin="round"/>` : ''}
+    ${filt === 'all' && per && per.length ? per.filter(x => x.st.hull.length >= 3).map(x => { const k = centroid(x.st.hull);
+      return `<polygon points="${ptsAttr(x.st.hull)}" fill="${x.c}" fill-opacity=".12" stroke="${x.c}" stroke-width="7" stroke-linejoin="round"/>`; }).join('')
+      : st.hull.length >= 3 ? `<polygon points="${ptsAttr(st.hull)}" fill="#000091" fill-opacity=".14" stroke="#000091" stroke-width="7" stroke-linejoin="round"/>` : ''}
     <g>${list.map(s => shotDot(s)).join('')}</g>
+    ${filt === 'all' && per && per.length ? per.filter(x => x.st.hull.length >= 3).map(x => { const k = centroid(x.st.hull);
+      return `<g class="esp-lbl" transform="translate(${Math.round(k.x)} ${Math.round(k.y)})"><rect x="-62" y="-30" width="124" height="52" rx="26" fill="${x.c}"/><text y="10" fill="#fff">${x.st.esp}%</text></g>`; }).join('') : ''}
     <g class="pl-mark" transform="translate(150 ${C.W / 2})"><circle r="46" fill="#000091"/><text y="17" fill="#fff">🏸</text></g></svg>`;
 }
 function bar(label, v, tot, c){ const p = pct(v, tot); return `<div class="sbar"><span class="sl">${label}</span><span class="sb"><i style="width:${p}%;background:${c}"></i></span><b>${p}%</b><small>${v}</small></div>`; }
-function statPanel(sh){
-  const st = stats(sh);
-  return `<div class="kpis"><div class="kpi"><b>${st.n}</b><span>🏸 frappes</span></div><div class="kpi"><b>${st.esp}%</b><span>📐 espace valorisé</span></div>
-      <div class="kpi"><b>${st.zones}/9</b><span>▦ zones atteintes</span></div><div class="kpi"><b>${st.win}</b><span>⭐ points</span></div><div class="kpi"><b>${st.out + st.net}</b><span>✖ fautes</span></div></div>
-    <p class="esp-note">Espace valorisé : une zone ne compte qu'à partir de ${CFG.zoneMin || 2} volants${st.isol ? ` · ${st.isol} volant${st.isol > 1 ? 's' : ''} isolé${st.isol > 1 ? 's' : ''} non compté${st.isol > 1 ? 's' : ''}` : ''}.</p>
+function statPanel(st){
+  const np = (st.per || []).length;
+  return `<div class="kpis"><div class="kpi"><b>${st.n}</b><span>🏸 frappes</span></div><div class="kpi"><b>${st.esp}%</b><span>📐 espace valorisé${np > 1 ? ` <small>(moyenne de ${np} matchs)</small>` : ''}</span></div>
+      <div class="kpi"><b>${st.zones}/9</b><span>▦ zones atteintes</span></div><div class="kpi"><b>${st.win}</b><span>⭐ points</span></div><div class="kpi"><b>${st.out + st.net}</b><span>✖ fautes directes</span></div></div>
+    <p class="esp-note">Espace valorisé, match par match : une zone ne compte qu'à partir de ${CFG.zoneMin || 2} volants${np <= 1 && st.isol ? ` · ${st.isol} volant${st.isol > 1 ? 's' : ''} isolé${st.isol > 1 ? 's' : ''} non compté${st.isol > 1 ? 's' : ''}` : ''}.</p>
+    ${np > 1 ? `<div class="esp-per">${st.per.map(x => `<span style="--c:${x.c}"><i></i>${fdate(x.o)}${x.o.sc ? ` · ${scoreTxt(x.o)}` : ''}${x.o.adv ? ` · ${esc(x.o.adv)}` : ''} <b>${x.st.esp}%</b></span>`).join('')}</div>` : ''}
     <h3>Trajectoires</h3>${TYPES.map(T => bar(`${lab(T)} <small>${T.trajet}</small>`, st.t[T.id], st.n, T.id === 'N' ? '#C9CED6' : T.c)).join('')}
     <h3>Profondeur</h3>${DEPTH.map((d, i) => bar(d, st.dep[i], st.nin, ['#86DC96', '#3FB65C', '#0B4F1C'][i])).join('')}
     <h3>Largeur</h3>${WIDTH.map((d, i) => bar(d, st.wid[i], st.nin, ['#5EBA92', '#2C9468', '#5EBA92'][i])).join('')}
-    <h3>Fautes</h3>${bar('Dehors', st.out, st.n, '#E8403B')}${bar('Filet', st.net, st.n, '#8A2BE2')}`;
+    <h3>Fautes directes</h3>${bar('Dehors', st.out, st.n, '#E8403B')}${bar('Filet', st.net, st.n, '#8A2BE2')}`;
 }
 
 const fdate = o => { const d = new Date(o.d); return isNaN(d) ? '' : d.toLocaleDateString('fr-FR', { day:'2-digit', month:'2-digit' }) + ' ' + d.toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' }); };
@@ -521,15 +536,15 @@ function viewResults(){
   /* fiches d'observation du joueur : chacune reste consultable seule */
   const fiches = P.obs.map(id => ROOT.obs[id]).filter(Boolean).sort((a, b) => (a.d || '').localeCompare(b.d || ''));
   if (R.o && !fiches.some(o => o.id === R.o)) R.o = null;
-  const F1 = R.o ? ROOT.obs[R.o] : null, sh = F1 ? F1.sh : P.sh;
-  const ficheChips = `<div class="filters fiches"><b>📄</b><button class="chip ${!R.o ? 'on' : ''}" data-action="resO" data-o="">Toutes les fiches <small>${fiches.length}</small></button>${fiches.map(o => `<button class="chip ${R.o === o.id ? 'on' : ''}" data-action="resO" data-o="${o.id}">${fdate(o)}${o.sc ? ` <b>${scoreTxt(o)}</b>` : ''}${o.o ? ` <small>👀 ${esc(o.o)}</small>` : ''} <small>${o.sh.length}</small></button>`).join('')}</div>`;
+  const F1 = R.o ? ROOT.obs[R.o] : null, sh = F1 ? F1.sh : P.sh, ST = statsOf(F1 ? [F1] : fiches);
+  const ficheChips = `<div class="filters fiches"><b>📄</b><button class="chip ${!R.o ? 'on' : ''}" data-action="resO" data-o="">Toutes les fiches <small>${fiches.length}</small></button>${fiches.map(o => `<button class="chip ${R.o === o.id ? 'on' : ''}" data-action="resO" data-o="${o.id}">${fdate(o)}${o.sc ? ` <b>${scoreTxt(o)}</b>` : ''}${o.o ? ` <small>👀 ${esc(o.o)}</small>` : ''} <small>${o.sh.length}</small>${stats(o.sh).nin ? ` <small class="esp-chip">📐 ${stats(o.sh).esp}%</small>` : ''}</button>`).join('')}</div>`;
   const chips = `<div class="filters players">${list.map(p => `<button class="chip ${p.key === R.key ? 'on' : ''}" data-action="resKey" data-k="${esc(p.key)}">${SEX[p.s] ? `<i class="sx ${p.s}">${SEX[p.s]}</i>` : ''}${esc(p.j)}${R.cls == null && cls.length > 1 ? ` <small>${esc(p.c)}</small>` : ''} <small>${p.sh.length}</small></button>`).join('')}</div>`;
-  const F = [['all', 'Tout', '#000091'], ...TYPES.map(T => [T.id, lab(T), T.ui]), ['win', '⭐ Points', '#B8860B'], ['flt', '✖ Fautes', '#E8403B']];
+  const F = [['all', 'Tout', '#000091'], ...TYPES.map(T => [T.id, lab(T), T.ui]), ['win', '⭐ Points', '#B8860B'], ['flt', '✖ Fautes directes', '#E8403B']];
   const filt = `<div class="filters">${F.map(([k, l, c]) => `<button class="chip ${R.f === k ? 'on' : ''}" data-action="resF" data-f="${k}" style="--c:${c}">${l}</button>`).join('')}</div>`;
   return `${tabs}${clsSel}${chips}${ficheChips}
     <div class="res-grid"><div class="card res-court"><div class="res-title"><b>${esc(P.j)}</b>${P.c ? ` · ${esc(P.c)}` : ''}${F1 ? ` · 📄 ${fdate(F1)}${F1.sc ? ` · 🏆 ${scoreTxt(F1)}${F1.adv ? ' contre ' + esc(F1.adv) : ''}` : ''}${F1.o ? ` · 👀 ${esc(F1.o)}` : ''}` : P.obsv.size ? ` · 👀 ${esc([...P.obsv].join(', '))}` : ''}
-      ${F1 ? icoBtn('🗑', 'Supprimer cette fiche', `data-action="delFiche" data-o="${F1.id}"`, 'small') : ''}${prof && !F1 ? icoBtn('🗑', 'Supprimer ce joueur', `data-action="delPlayer" data-k="${esc(P.key)}"`, 'small') : ''}</div>${filt}${resultCourt(sh, R.f)}</div>
-    <div class="res-side">${partCard(P)}${sh.length ? `<div class="card res-stats">${statPanel(sh)}</div>${aflPanel(stats(sh))}` : '<div class="card center muted">Pas encore d\'observation de son jeu.</div>'}</div></div>`;
+      ${F1 ? icoBtn('🗑', 'Supprimer cette fiche', `data-action="delFiche" data-o="${F1.id}"`, 'small') : ''}${prof && !F1 ? icoBtn('🗑', 'Supprimer ce joueur', `data-action="delPlayer" data-k="${esc(P.key)}"`, 'small') : ''}</div>${filt}${resultCourt(sh, R.f, ST.per)}</div>
+    <div class="res-side">${partCard(P)}${sh.length ? `<div class="card res-stats">${statPanel(ST)}</div>${aflPanel(ST)}` : '<div class="card center muted">Pas encore d\'observation de son jeu.</div>'}</div></div>`;
 }
 function partCard(P){
   const S = partStats(P);
@@ -539,7 +554,7 @@ function partCard(P){
 function classTable(list){
   return `<div class="card scroll-x"><table class="tbl"><thead><tr><th>Joueur</th><th>🏸</th>${TYPES.map(T => `<th>${lab(T)}</th>`).join('')}
     <th>Avant</th><th>Milieu</th><th>Fond</th><th>📐 Espace</th><th>▦ Zones</th><th>⭐</th><th>✖</th><th>EJE</th><th>📄 Fiches</th><th>🤝 Partenaire</th></tr></thead><tbody>
-    ${list.map(p => { const s = stats(p.sh); return `<tr data-action="resKey" data-k="${esc(p.key)}" data-tab="joueur"><td>${SEX[p.s] ? `<i class="sx ${p.s}">${SEX[p.s]}</i> ` : ''}<b>${esc(p.j)}</b>${p.c ? ` <small>${esc(p.c)}</small>` : ''}</td><td>${s.n}</td>
+    ${list.map(p => { const s = statsOf(p.obs.map(id => ROOT.obs[id]).filter(Boolean)); return `<tr data-action="resKey" data-k="${esc(p.key)}" data-tab="joueur"><td>${SEX[p.s] ? `<i class="sx ${p.s}">${SEX[p.s]}</i> ` : ''}<b>${esc(p.j)}</b>${p.c ? ` <small>${esc(p.c)}</small>` : ''}</td><td>${s.n}</td>
       ${TYPES.map(T => `<td>${pct(s.t[T.id], s.n)}%</td>`).join('')}${s.dep.map(v => `<td>${pct(v, s.nin)}%</td>`).join('')}<td>${s.esp}%</td><td>${s.zones}/9</td><td>${s.win}</td><td>${s.out + s.net}</td><td>${s.n ? `<span class="deg d${afl1(s).eje}">${afl1(s).eje}</span>` : '—'}</td><td>${p.obs.length}</td><td>${partStats(p).n} <small>(${partStats(p).sh} 🏸)</small></td></tr>`; }).join('')}
     </tbody></table></div>`;
 }
@@ -699,17 +714,17 @@ function exportExcel(){
   const P = players().filter(p => UI.res.cls == null || p.c === UI.res.cls);
   const rows = [], fiches = [];
   P.forEach(p => p.obs.map(id => ROOT.obs[id]).filter(Boolean).forEach(ob => {
-    fiches.push({ Classe:p.c, Joueur:p.j, Date:fdate(ob), Observateur:ob.o || '', Frappes:ob.sh.length, Adversaire:ob.adv || '',
+    fiches.push({ Classe:p.c, Joueur:p.j, Date:fdate(ob), Observateur:ob.o || '', Frappes:ob.sh.length, 'Espace valorisé %':stats(ob.sh).esp, Adversaire:ob.adv || '',
       'Score joueur':ob.sc ? ob.sc[0] : '', 'Score adversaire':ob.sc ? ob.sc[1] : '', Résultat:ob.sc ? (ob.sc[0] > ob.sc[1] ? 'Gagné' : ob.sc[0] < ob.sc[1] ? 'Perdu' : 'Égalité') : '', Close:ob.fin ? 'Oui' : 'Non' });
     ob.sh.forEach((s, i) => { const [d, w] = zoneOf(s);
     rows.push({ Classe:p.c, Joueur:p.j, Date:fdate(ob), Observateur:ob.o || '', 'N°':i + 1, Trajectoire:typeOf(s.t).nom, Hauteur:typeOf(s.t).trajet, Appui:typeOf(s.t).appui, 'Fin de l\'échange':s.p ? 'Oui (point)' : 'Non',
       Résultat:FAULT_N[s.f], Profondeur:s.f ? '' : DEPTH[d], Largeur:s.f ? '' : WIDTH[w], 'x (m)':+(s.x / 100).toFixed(2), 'y (m)':+(s.y / 100).toFixed(2) }); }); }));
-  const syn = P.map(p => { const s = stats(p.sh), ps = partStats(p), o = { Classe:p.c, Joueur:p.j, Sexe:p.s === 'F' ? 'Fille' : p.s === 'G' ? 'Garçon' : '', 'Fiches observées':p.obs.length,
+  const syn = P.map(p => { const s = statsOf(p.obs.map(id => ROOT.obs[id]).filter(Boolean)), ps = partStats(p), o = { Classe:p.c, Joueur:p.j, Sexe:p.s === 'F' ? 'Fille' : p.s === 'G' ? 'Garçon' : '', 'Fiches observées':p.obs.length,
       'Partenaire : fiches observées':ps.n, 'Partenaire : frappes saisies':ps.sh, Observateurs:[...p.obsv].join(', '), Frappes:s.n };
     TYPES.forEach(T => { o[T.nom + ' %'] = pct(s.t[T.id], s.n); });
     DEPTH.forEach((d, i) => { o[d + ' %'] = pct(s.dep[i], s.nin); }); WIDTH.forEach((d, i) => { o[d + ' %'] = pct(s.wid[i], s.nin); });
     const A = afl1(s);
-    Object.assign(o, { 'Espace valorisé %':s.esp, 'Volants au centre %':s.centres, 'Zones atteintes (2 volants) /9':s.zones, 'Points gagnants':s.win, 'Fautes dehors':s.out, 'Fautes filet':s.net,
+    Object.assign(o, { 'Espace valorisé % (moyenne des matchs)':s.esp, 'Volants au centre %':s.centres, 'Zones atteintes (2 volants) /9':s.zones, 'Points gagnants':s.win, 'Fautes directes dehors':s.out, 'Fautes directes filet':s.net,
       'Indice EJE (degré)':s.n ? A.eje : '', 'Indice trajectoires (degré)':A.traj.d, 'Indice efficacité (degré)':A.eff.d, 'Pistes de travail':besoins(s).map(b => b[1]).join(' · ') }); return o; });
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(syn), 'Synthèse');
