@@ -135,14 +135,14 @@ function stats(sh){
   ins.forEach(s => { const [i, j] = zoneOf(s); dep[i]++; wid[j]++; z[i][j]++; });
   /* espace valorisé (comme le nuage 2.7) : une zone ne compte qu'à partir de 2 volants, les volants isolés ne gonflent pas le % */
   const zmin = CFG.zoneMin || 2, val = ins.filter(s => { const [i, j] = zoneOf(s); return z[i][j] >= zmin; });
-  const esp = Math.min(100, Math.round(area(hull(val)) / ((CT.L - CT.NET) * (CT.SO - CT.SI)) * 100));
+  const poly = hull(val), esp = Math.min(100, Math.round(area(poly) / ((CT.L - CT.NET) * (CT.SO - CT.SI)) * 100));
   const t = id => sh.filter(s => s.t === id).length;
   return { n, nin:ins.length, D:t('D'), N:t('N'), A:t('A'), win:sh.filter(s => s.p && !s.f).length,
-    out:sh.filter(s => s.f === 1).length, net:sh.filter(s => s.f === 2).length, dep, wid, esp, zones:z.flat().filter(v => v >= zmin).length, isol:ins.length - val.length, centres:pct(wid[1], ins.length) };
+    out:sh.filter(s => s.f === 1).length, net:sh.filter(s => s.f === 2).length, dep, wid, z, poly, esp, zones:z.flat().filter(v => v >= zmin).length, isol:ins.length - val.length, centres:pct(wid[1], ins.length) };
 }
 /* Indicateurs suivis (sens : +1 = plus c'est mieux, -1 = moins c'est mieux) */
 const IND = {
-  espace:   { nom:'Espace de jeu (valorisé)',      s:+1, v:st => st.esp },
+  espace:   { nom:'Espace de jeu (moyenne par match)', s:+1, v:st => st.espM != null ? st.espM : st.esp },
   fond:     { nom:'Volants au fond',             s:+1, v:st => pct(st.dep[2], st.nin) },
   avant:    { nom:'Volants à l\'avant',          s:+1, v:st => pct(st.dep[0], st.nin) },
   cotes:    { nom:'Volants sur les côtés',       s:+1, v:st => pct(st.wid[0] + st.wid[2], st.nin) },
@@ -169,7 +169,8 @@ function suggestions(st){
 }
 /* dessin d'une observation : camp adverse vu de dessus, là où les volants du joueur sont arrivés */
 const TCOL = { D:'#2A6FDB', N:'#FFFFFF', A:'#E1000F' };
-function obsSVG(o){
+function obsSVG(o, grand){
+  const st = stats(o.sh), poly = st.poly.length > 2 ? `<polygon points="${st.poly.map(p => Math.round(p.x) + ',' + Math.round(p.y)).join(' ')}" fill="#FFD000" fill-opacity=".28" stroke="#FFD000" stroke-width="${grand ? 6 : 8}" stroke-linejoin="round"/>` : '';
   const L = CT.L, W = 610, NET = CT.NET, SI = CT.SI, SO = CT.SO, SSL = 198, DLS = 76;
   const ln = (a, b, c, d) => `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}"/>`;
   const dots = o.sh.map(s => { const x = Math.round(s.x), y = Math.round(s.y);
@@ -180,10 +181,24 @@ function obsSVG(o){
     <rect x="${NET - 70}" y="-110" width="${L - NET + 180}" height="${W + 220}" fill="#E3F1E9"/>
     <rect x="${NET}" y="0" width="${L - NET}" height="${W}" fill="#2F8F5B"/><rect x="${NET}" y="${SI}" width="${L - NET}" height="${SO - SI}" fill="#3AA56A"/>
     <g stroke="#fff" stroke-width="6">${ln(NET, 0, L, 0)}${ln(NET, W, L, W)}${ln(L, 0, L, W)}${ln(NET, SI, L, SI)}${ln(NET, SO, L, SO)}${ln(NET + SSL, 0, NET + SSL, W)}${ln(L - DLS, 0, L - DLS, W)}${ln(NET + SSL, W / 2, L, W / 2)}</g>
-    <rect x="${NET - 7}" y="-30" width="14" height="${W + 60}" fill="#2B2B2B"/>${dots}</svg>`;
+    <rect x="${NET - 7}" y="-30" width="14" height="${W + 60}" fill="#2B2B2B"/>${poly}${dots}</svg>`;
 }
-const obsFig = o => `<figure class="obs-fig"><button class="obs-del" data-action="delObs" data-id="${esc(o.id)}" aria-label="Supprimer cette observation" title="Supprimer cette observation">🗑</button>${obsSVG(o)}<figcaption><b>${fdate(o.d)}</b> · ${o.sh.length} frappes${o.sc ? ` · 🏆 ${o.sc[0]}-${o.sc[1]}` : ''}${o.adv ? ` contre ${esc(o.adv)}` : ''}${o.o ? `<br><span class="muted">👀 observé par ${esc(o.o)}</span>` : ''}</figcaption></figure>`;
-const obsLegende = `<div class="obs-leg"><span><i style="background:#2A6FDB"></i>défensif ↗</span><span><i style="background:#fff;border-color:#333"></i>à plat →</span><span><i style="background:#E1000F"></i>offensif ↘</span><span><i class="ring"></i>point gagnant</span><span><b style="color:#E1000F">✖</b> dehors</span><span><b style="color:#8A2BE2">✖</b> filet</span></div>`;
+const obsFig = o => `<figure class="obs-fig" data-action="openObs" data-id="${esc(o.id)}" title="Voir en grand avec les statistiques"><button class="obs-del" data-action="delObs" data-id="${esc(o.id)}" aria-label="Supprimer cette observation" title="Supprimer cette observation">🗑</button>${obsSVG(o)}<figcaption><b>${fdate(o.d)}</b> · <b class="esp-pill">📐 ${stats(o.sh).esp} %</b> · ${o.sh.length} frappes${o.sc ? ` · 🏆 ${o.sc[0]}-${o.sc[1]}` : ''}${o.adv ? ` contre ${esc(o.adv)}` : ''}${o.o ? `<br><span class="muted">👀 observé par ${esc(o.o)}</span>` : ''}</figcaption></figure>`;
+/* pop-up d'une observation : terrain en grand + statistiques de CE match */
+function obsModal(o){
+  const st = stats(o.sh), n = st.n || 1, row = (l, v) => `<tr><td>${l}</td><td><b>${v}</b></td></tr>`;
+  modal(`<div class="obs-pop"><div class="op-svg">${obsSVG(o, true)}${obsLegende}</div><div class="op-st">
+    <h2>🔍 Match du ${fdate(o.d)}</h2>
+    <p class="muted">${esc(o.j)}${o.adv ? ` contre ${esc(o.adv)}` : ''}${o.sc ? ` · 🏆 ${o.sc[0]}-${o.sc[1]}` : ''}${o.o ? `<br>👀 observé par ${esc(o.o)}` : ''}</p>
+    <div class="op-esp"><b>${st.esp} %</b><span>📐 espace de jeu valorisé<br><small>${st.zones} zone${st.zones > 1 ? 's' : ''} sur 9 atteintes (2 volants au moins)${st.isol ? ` · ${st.isol} volant${st.isol > 1 ? 's' : ''} isolé${st.isol > 1 ? 's' : ''} non compté${st.isol > 1 ? 's' : ''}` : ''}</small></span></div>
+    <table class="tbl suivi"><tbody>
+      ${row('🏸 Frappes', st.n)}${row('↗ Défensives', pct(st.D, n) + ' %')}${row('→ À plat', pct(st.N, n) + ' %')}${row('↘ Offensives', pct(st.A, n) + ' %')}
+      ${row('⭐ Points gagnants', st.win)}${row('✖ Fautes directes', `${st.out + st.net} (${pct(st.out + st.net, n)} %)`)}${row('&nbsp;&nbsp;dehors / filet', `${st.out} / ${st.net}`)}
+      ${row('Volants à l\'avant / milieu / fond', st.dep.map(v => pct(v, st.nin) + ' %').join(' · '))}${row('Volants à gauche / centre / droite', st.wid.map(v => pct(v, st.nin) + ' %').join(' · '))}
+    </tbody></table>
+    <div class="btn-row"><button class="btn primary" data-x>Fermer</button></div></div></div>`, { wide:true }).querySelector('[data-x]').onclick = closeModal;
+}
+const obsLegende = `<div class="obs-leg"><span><i class="poly"></i>espace valorisé du match</span><span><i style="background:#2A6FDB"></i>défensif ↗</span><span><i style="background:#fff;border-color:#333"></i>à plat →</span><span><i style="background:#E1000F"></i>offensif ↘</span><span><i class="ring"></i>point gagnant</span><span><b style="color:#E1000F">✖</b> dehors</span><span><b style="color:#8A2BE2">✖</b> filet</span></div>`;
 
 /* ---------------- Module BadSitu : situation en cours, ouverture d'une situation ---------------- */
 const BS_UI = { activeMode:'placement', activePlayer:0, activeShot:'service', activeZoneType:'autorisee', pendingShotStart:null, flashLabels:[],
@@ -386,9 +401,10 @@ function viewHomeEleve(){
 }
 
 /* ---------------- Fiche de l'élève (élève et enseignant) ---------------- */
-function kpiRow(st){
-  return `<div class="kpis"><div class="kpi"><b>${st.n}</b><span>🏸 frappes</span></div><div class="kpi"><b>${st.esp}%</b><span>📐 espace valorisé</span></div>
-    <div class="kpi"><b>${pct(st.A, st.n)}%</b><span>↘ offensif</span></div><div class="kpi"><b>${pct(st.out + st.net, st.n)}%</b><span>✖ fautes</span></div></div>`;
+function kpiRow(st, O){
+  if (O) st = Object.assign({}, st, { esp:Math.round(O.reduce((t, o) => t + stats(o.sh).esp, 0) / Math.max(1, O.length)) });
+  return `<div class="kpis"><div class="kpi"><b>${st.n}</b><span>🏸 frappes</span></div><div class="kpi"><b>${st.esp}%</b><span>📐 espace${O ? ' (moyenne des matchs)' : ' valorisé'}</span></div>
+    <div class="kpi"><b>${pct(st.A, st.n)}%</b><span>↘ offensif</span></div><div class="kpi"><b>${pct(st.out + st.net, st.n)}%</b><span>✖ fautes directes</span></div></div>`;
 }
 /* situation écrite dans BadSitu mais pas encore enregistrée dans la fiche (l'élève doit l'enregistrer lui-même) */
 function enAttente(C){
@@ -464,7 +480,7 @@ function viewFiche(C){
     ${T('🏆', prof ? 'Ses matchs Elobad' : 'Ma fiche Elobad', 'data-action="go" data-view="elo"', 't-elobad')}
     ${prof ? T('🔀', 'Rattacher à un autre élève', `data-action="ranger" data-c="${esc(C.c)}" data-n="${esc(C.n)}"`, 't-gris') + T('🗑', 'Supprimer la fiche', 'data-action="delFiche"', 't-rouge') : T('👥', 'Changer d\'élève', 'data-action="go" data-view="home"', 't-gris')}</div>`;
   const B = C.bes.filter(id => besoinTxt(C, id));
-  const besC = `<section class="card f-bes"><h2>🧭 ${prof ? 'Ses' : 'Mes'} besoins</h2>
+  const besC = `<section class="card f-bes"><h2>🧭 Mes besoins</h2>
     ${B.length ? B.map(id => `<div class="prio-box ${id === C.prio ? '' : 'second'}">${prof || id === C.prio ? '' : `<button class="nb-star" data-action="prioNeed" data-id="${id}" title="Rendre prioritaire">☆</button>`}${id === C.prio ? '★' : prof ? '☆' : ''} <b>${esc(besoinTxt(C, id))}</b><small>${esc((FAM[besoinFam(C, id)] || { nom:'Autre' }).nom)}${id === C.prio && B.length > 1 ? ' · prioritaire' : ''}</small>${prof ? '' : `<span class="nb-act"><button class="btn green keep-txt" data-action="doneNeed" data-id="${id}" title="J'ai progressé : je n'ai plus ce besoin">🏅 J'ai progressé</button><button class="btn keep-txt" data-action="dropNeed" data-id="${id}" title="Supprimer ce besoin (choisi par erreur)">✕ Supprimer</button></span>`}</div>`).join('')
         + (C.ref ? `<p class="muted">Choisi${B.length > 1 ? 's' : ''} le ${fdate(C.ref)}</p>` : '')
       : `<p>${prof ? 'Pas encore de besoin choisi.' : 'Identifie un ou deux besoins à travailler.'}</p>`}
@@ -473,11 +489,11 @@ function viewFiche(C){
     ${prof ? '' : `<div class="btn-row"><button class="btn primary keep-txt" data-action="needs">🧭 ${B.length ? 'Changer' : 'Choisir'} mes besoins</button></div>`}</section>`;
   const att = enAttente(C) ? `<div class="attente"><b>⚠️ Ta situation « ${esc(bsCurrent().title || 'sans titre')} » n'est pas enregistrée.</b><span>Elle ne compte pas tant que tu ne l'as pas enregistrée dans ta fiche.</span>
       <div class="btn-row"><button class="btn primary keep-txt" data-action="saveBs">💾 Enregistrer dans ma fiche</button><button class="btn keep-txt" data-action="tab" data-k="badsitu">✏️ Continuer dans BadSitu</button></div></div>` : '';
-  const sitsC = `<section class="card f-sit"><h2>✏️ ${prof ? 'Ses' : 'Mes'} situations ${C.sits.length ? `<small>${C.sits.length}</small>` : ''}</h2>${att}
+  const sitsC = `<section class="card f-sit"><h2>✏️ Mes situations ${C.sits.length ? `<small>${C.sits.length}</small>` : ''}</h2>${att}
     ${C.sits.length ? C.sits.slice().reverse().map(S => sitBloc(C, S, prof)).join('') : `<p class="muted">${prof ? 'Pas encore de situation reçue.' : 'Écris dans BadSitu une situation qui travaille ton besoin.'}</p>`}
     <div class="btn-row"><button class="btn ${C.sits.length ? '' : 'primary'} keep-txt" data-action="newSit">➕ Nouvelle situation</button>${prof ? '' : openPdfBtn()}</div></section>`;
-  const obsC = `<section class="card f-obs"><h2>🔍 ${prof ? 'Ses' : 'Mes'} observations ${O.length ? `<small>${O.length}</small>` : ''}</h2>
-    ${O.length ? `${kpiRow(st)}<div class="obs-grid">${O.slice().reverse().map(obsFig).join('')}</div>${obsLegende}${progres(C, O)}`
+  const obsC = `<section class="card f-obs"><h2>🔍 Mon nuage de points ${O.length ? `<small>${O.length}</small>` : ''}</h2>
+    ${O.length ? `${kpiRow(st, O)}<div class="obs-grid">${O.slice().reverse().map(obsFig).join('')}</div>${obsLegende}${progres(C, O)}`
       : `<p class="muted">${prof ? 'Aucune observation de cet élève sur cette tablette.' : 'Pas encore d\'observation : touche « Me faire observer » avant ton match ; ton observateur met son nom et touche le terrain là où tes volants arrivent.'}</p>`}</section>`;
   const eloC = `<section class="card f-elo"><h2>🏆 Elobad</h2>${E ? eloKpis(E) + matchsHtml(E.M.slice(0, 3)) : '<p class="muted">Pas encore de match.</p>'}
     <div class="btn-row"><button class="btn keep-txt" data-action="go" data-view="elo">🏆 ${prof ? 'Tous ses' : 'Tous mes'} matchs</button>${prof ? modLink('elobad', '▶ Lancer un match') : ''}</div></section>`;
@@ -495,7 +511,8 @@ function progData(C, O){
   if (!C.ref) return null;
   const ref = Date.parse(C.ref), av = O.filter(o => Date.parse(o.d) < ref), ap = O.filter(o => Date.parse(o.d) >= ref);
   if (!ap.length || !av.length) return null;
-  const A = stats(av.flatMap(o => o.sh)), B = stats(ap.flatMap(o => o.sh));
+  const moy = L => Math.round(L.reduce((t, o) => t + stats(o.sh).esp, 0) / L.length);
+  const A = Object.assign(stats(av.flatMap(o => o.sh)), { espM:moy(av) }), B = Object.assign(stats(ap.flatMap(o => o.sh)), { espM:moy(ap) });
   const focus = besoinInd(C.prio), keys = [...new Set([focus, 'espace', 'offensif', 'fautes', 'points'].filter(Boolean))];
   return { na:av.length, nb:ap.length, fb:B.n, focus, rows:keys.map(k => [k, IND[k].v(A), IND[k].v(B)]) };
 }
@@ -1072,6 +1089,7 @@ const ACT = {
   menage: () => { const g = menage(); render(); toast(`🧹 ${ko(Math.max(0, g))} libérés`); },
   videBs: async () => { if (!(await confirmBox('🗑 Vider BadSitu', 'Les situations ouvertes dans BadSitu sur cette tablette sont effacées. Celles enregistrées dans les fiches des élèves et « Mes situations » sont gardées.', 'Vider', true))) return;
     localStorage.removeItem(MOD.badsitu.cle); staleMod('badsitu'); render(); toast('✓ BadSitu vidé'); },
+  openObs: el => { const o = (NUAGE().obs || {})[el.dataset.id]; if (o) obsModal(o); },
   saveBs: () => { autoJoin(curCarnet()); render(); },
   delSit: async el => { const C = curCarnet(), S = sitOf(C, el.dataset.id); if (!S) return;
     if (!isProf()) { if (!(await confirmBox('🗑 Supprimer ma situation', `« ${esc(S.data.title || 'Situation sans titre')} » sera retirée de ta fiche${S.env ? ' (et de la fiche du prof au prochain envoi)' : ''}.`, 'Supprimer', true))) return;

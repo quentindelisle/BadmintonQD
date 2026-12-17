@@ -2,7 +2,7 @@
    FICHIER GÉNÉRÉ par outils/synchro-modules.js : ne pas le modifier à la main.
    Réseau d'abord (toujours la dernière version en ligne), cache si hors connexion.
    La version du cache change toute seule dès qu'un fichier du site change. */
-const CACHE = 'badminton-qd-cd0f4e8e9f';
+const CACHE = 'badminton-qd-ba989b765a';
 const BASE = new URL(self.__BADROOT || './', self.location);
 const FICHIERS = [
   "activite.js",

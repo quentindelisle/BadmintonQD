@@ -203,3 +203,18 @@ main{width:95vw;max-width:none;margin:0 auto;padding:12px 0 40px;min-height:calc
 /* chargement d'un module */
 #frames.charge::before{content:'⏳';position:absolute;inset:0;display:grid;place-items:center;font-size:54px;background:rgba(255,255,255,.85);z-index:2;pointer-events:none}
 body.in-module #frames{isolation:isolate}
+
+/* v2.8 : nuage de chaque match */
+.obs-fig{cursor:pointer}
+.obs-fig:hover{border-color:var(--navy)}
+.esp-pill{color:#8A6A00;background:#FFF6D6;border-radius:999px;padding:0 6px}
+.obs-leg i.poly{background:rgba(255,208,0,.35);border:2px solid #FFD000;border-radius:3px;box-shadow:none}
+.obs-pop{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
+.op-svg .obs-svg{border-radius:16px}
+.op-st h2{margin:0 0 4px}
+.op-esp{display:flex;align-items:center;gap:12px;margin:10px 0;padding:10px 14px;border-radius:16px;background:#FFF6D6;border:2px solid #FFD000}
+.op-esp>b{font-size:34px;color:var(--navy)}
+.op-esp small{color:var(--grey);font-weight:600}
+.modal.wide:has(.obs-pop){max-width:94vw}
+@media (max-width:800px){ .obs-pop{grid-template-columns:1fr} }
+.op-esp>b{white-space:nowrap}
