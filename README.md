@@ -34,7 +34,7 @@ Une seule appli : les onglets en haut (📒 Carnet · 🔍 Nuage de points · �
 
 - **Matchs Elobad** : tablette de l'enseignant (mode prof).
 - **Observations du nuage** : tablettes élèves, envoyées au prof par QR (dans le nuage, comme avant).
-- **Situations faites à la maison** : l'élève touche « 📄 Rendre sur Pronote (PDF) » et dépose le PDF dans Pronote (Travail à faire). Le PDF est lisible et contient aussi le carnet de l'élève. L'enseignant télécharge les rendus et touche **📂 Importer les travaux Pronote** (plusieurs PDF d'un coup) : chaque situation retombe dans la fiche de l'élève, retrouvé par son nom.
+- **Situations faites à la maison** : l'élève touche « 📄 Rendre sur Pronote (PDF) » et dépose le PDF dans Pronote (Travail à faire). Le PDF est lisible et contient aussi le carnet de l'élève. L'enseignant télécharge les rendus et touche **📂 Importer les travaux Pronote** (plusieurs PDF d'un coup) : chaque situation retombe dans la fiche de l'élève, retrouvé par son nom (accents, majuscules et ordre nom / prénom ignorés). Un nom inconnu (faute de frappe…) donne un **travail à ranger** : l'enseignant choisit l'élève (le plus proche est proposé). Dans chaque fiche, **🔀 rattacher à un autre élève** corrige un mauvais rangement ; le choix est retenu pour les prochains imports.
 - **Retours** : 📲 Envoyer les retours (QR) : chaque tablette de la classe reçoit les carnets avec les corrections et le résumé des progrès, sans la note de pertinence.
 - 📄 Export tableur (besoins, situations, corrections, pertinence) et 💾 sauvegarde dans ⚙️ Réglages.
 

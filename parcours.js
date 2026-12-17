@@ -578,6 +578,8 @@ function viewProfHome(){
       <button class="menu-btn" data-action="exportCsv" ${nb ? '' : 'disabled'}><span class="ico">📄</span>Export tableur</button>
       <button class="menu-btn hl" data-action="go" data-view="pClasses"><span class="ico">👥</span>Groupes</button>
       <button class="menu-btn" data-action="go" data-view="pReglages"><span class="ico">⚙️</span>Réglages</button></div>
+    ${(() => { const A = Object.values(ROOT.carnets).filter(C => C.aRanger); return A.length ? `<div class="card ranger"><h3>⚠️ ${A.length} travail${A.length > 1 ? 'x' : ''} à ranger</h3><p class="muted">Le nom tapé ne correspond à aucun élève de tes groupes : touche le travail et choisis l'élève.</p>
+      <div class="names">${A.map(C => `<button class="name-btn" data-action="ranger" data-c="${esc(C.c)}" data-n="${esc(C.n)}">« ${esc(C.n)} »<small>${esc(C.c || 'sans groupe')}${C.sit ? ' · ' + esc(C.sit.data.title || 'situation') : ''}</small></button>`).join('')}</div></div>` : ''; })()}
     ${aCorr ? `<div class="card warn-card">✎ ${aCorr} situation${aCorr > 1 ? 's' : ''} à regarder.</div>` : ''}
     <div class="card"><h2>📋 Carnets de la classe</h2>
       ${cls.length > 1 ? `<div class="chips">${cls.map(x => `<button class="chip ${x === c ? 'on' : ''}" data-action="pickCls" data-c="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
@@ -592,6 +594,7 @@ function viewProfCarnet(C){
   const O = obsOf(C), st = stats(O.flatMap(o => o.sh)), P = C.prof || {}, bsc = bsCurrent();
   const sitShown = C.sit ? C.sit.data : null;
   return `<div class="carnet">${frise(etape(C))}
+    <div class="btn-row" style="margin:0 0 10px">${C.aRanger ? '<span class="warn">⚠️ Nom inconnu dans tes groupes.</span>' : ''}<button class="btn keep-txt" data-action="ranger" data-c="${esc(C.c)}" data-n="${esc(C.n)}">🔀 Ce travail n'est pas à ${esc(C.n)} : le rattacher à un autre élève</button></div>
     <section class="step now"><div class="step-h"><span class="stp-i">🔍</span><h2>Diagnostic</h2></div><div class="step-b">
       ${O.length ? `<p>${O.length} observation${O.length > 1 ? 's' : ''} du jeu de l'élève.</p>${kpiRow(st)}` : '<p class="muted">Aucune observation de cet élève dans le nuage de points de cette tablette.</p>'}</div></section>
     <section class="step now"><div class="step-h"><span class="stp-i">🧭</span><h2>Besoins</h2></div><div class="step-b">
@@ -640,15 +643,64 @@ function mergeEleve(p){
   save(); return n;
 }
 /* l'élève tape sa classe à la maison (« 2nde4 », « 2de 4 »…) : on le retrouve d'abord par son nom dans les listes */
+/* nom écrit dans l'autre ordre (« Léa Martin » pour « Martin Léa ») */
+const inverse = n => { const w = normName(n).split(' '); return w.length < 2 ? normName(n) : w.slice(1).concat(w[0]).join(' '); };
+const sameName = (a, b) => normName(a) === normName(b) || inverse(a) === normName(b) || normName(a) === inverse(b);
 function carnetProf(c, n){
   const k = normName(n), simple = x => normName(x).replace(/[^a-z0-9]/g, '');
+  /* 1. rattachement fait à la main par l'enseignant : retenu pour les prochains imports */
+  const al = (ROOT.alias || {})[keyOf(c, n)] || (ROOT.alias || {})['|' + k]; if (al && ROOT.carnets[al]) return ROOT.carnets[al];
   const exact = ROOT.carnets[keyOf(c, n)]; if (exact) return exact;
-  const byName = Object.values(ROOT.carnets).filter(C => normName(C.n) === k);
+  /* 2. même nom (accents, majuscules, ordre nom / prénom sans importance) */
+  const byName = Object.values(ROOT.carnets).filter(C => !C.aRanger && sameName(C.n, n));
   if (byName.length === 1) return byName[0];
   const m = byName.find(C => simple(C.c) === simple(c)); if (m) return m;
-  const R = NUAGE().roster || {}, cls = Object.keys(R).filter(x => (R[x] || []).some(e => normName(typeof e === 'string' ? e : e.n) === k));
-  const c2 = cls.length === 1 ? cls[0] : cls.find(x => simple(x) === simple(c)) || c;
-  return carnet(c2, n);
+  /* 3. élève des groupes (orthographe de la liste) */
+  const R = NUAGE().roster || {}, hits = [];
+  Object.keys(R).forEach(x => (R[x] || []).forEach(e => { const en = typeof e === 'string' ? e : e.n; if (sameName(en, n)) hits.push([x, en]); }));
+  const h = hits.length === 1 ? hits[0] : hits.find(([x]) => simple(x) === simple(c));
+  if (h) return carnet(h[0], h[1]);
+  /* 4. inconnu : fiche « à ranger », l'enseignant la rattache lui-même */
+  const C = carnet(c, n); if (!C.sit && !C.prio) C.aRanger = true; return C;
+}
+/* tous les élèves connus (groupes + fiches), pour rattacher un travail */
+function tousEleves(){
+  const R = NUAGE().roster || {}, map = {};
+  Object.keys(R).forEach(c => (R[c] || []).forEach(e => { const n = typeof e === 'string' ? e : e.n; map[keyOf(c, n)] = { c, n }; }));
+  Object.values(ROOT.carnets).filter(C => !C.aRanger).forEach(C => { map[keyOf(C.c, C.n)] = map[keyOf(C.c, C.n)] || { c:C.c, n:C.n }; });
+  return Object.values(map).sort((a, b) => a.n.localeCompare(b.n, 'fr'));
+}
+/* distance entre deux noms (fautes de frappe), pour proposer l'élève le plus proche */
+function distance(a, b){ a = normName(a); b = normName(b); const d = Array.from({ length:a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length]; }
+/* l'enseignant rattache la fiche src à l'élève (c, n) : le travail suit, rien n'est perdu */
+function rattacher(src, c, n){
+  const kSrc = keyOf(src.c, src.n), kDst = keyOf(c, n); if (kSrc === kDst) { delete src.aRanger; save(); return src; }
+  const D = ROOT.carnets[kDst] || carnet(c, n), vide = x => !x.sit && !x.prio && !(x.real || []).length;
+  if (vide(D) || (src.u || 0) >= (D.u || 0)) ['bes', 'autres', 'prio', 'ref', 'refPrio', 'sit', 'env', 'u'].forEach(k => { if (src[k] != null) D[k] = src[k]; });
+  D.real = [...new Set((D.real || []).concat(src.real || []))].sort(); D.journal = Object.assign({}, src.journal, D.journal);
+  if (src.prof && src.prof.d && !(D.prof && D.prof.d)) D.prof = src.prof;
+  delete D.aRanger; delete ROOT.carnets[kSrc];
+  ROOT.alias = ROOT.alias || {}; ROOT.alias[kSrc] = kDst; ROOT.alias['|' + normName(src.n)] = kDst;   // les prochains travaux de ce nom iront au même endroit
+  Object.keys(ROOT.alias).forEach(k => { if (ROOT.alias[k] === kSrc) ROOT.alias[k] = kDst; });
+  save(); return D;
+}
+function choisirEleve(src){
+  const L = tousEleves().filter(e => keyOf(e.c, e.n) !== keyOf(src.c, src.n));
+  const prop = L.map(e => [e, Math.min(distance(e.n, src.n), distance(inverse(e.n), src.n))]).sort((a, b) => a[1] - b[1]).slice(0, 3).filter(x => x[1] <= Math.max(3, normName(src.n).length / 3)).map(x => x[0]);
+  const btn = e => `<button class="name-btn has" data-k="${esc(keyOf(e.c, e.n))}">${esc(e.n)}<small>${esc(e.c)}</small></button>`;
+  const m = modal(`<h2>🔀 Rattacher ce travail</h2><p>Travail rendu au nom de <b>« ${esc(src.n)} »</b>${src.c ? ` (${esc(src.c)})` : ''}. Choisis l'élève à qui il appartient :</p>
+    ${prop.length ? `<h3>Proposé</h3><div class="names">${prop.map(btn).join('')}</div>` : ''}
+    <h3>Tous les élèves</h3><input id="rt-q" placeholder="🔎 Chercher un nom" style="width:100%;margin-bottom:8px" autocomplete="off">
+    <div class="names" id="rt-list" style="max-height:40vh;overflow:auto">${L.map(btn).join('')}</div>
+    <div class="btn-row spread"><button class="btn ghost" data-x>Annuler</button>${src.aRanger ? '<button class="btn keep-txt" data-keep>✓ C\'est un nouvel élève</button>' : ''}</div>`, { wide:true });
+  m.querySelector('#rt-q').oninput = e => { const q = normName(e.target.value); m.querySelectorAll('#rt-list [data-k]').forEach(b => b.hidden = q && !normName(b.textContent).includes(q)); };
+  m.querySelector('[data-x]').onclick = closeModal;
+  const keep = m.querySelector('[data-keep]'); if (keep) keep.onclick = () => { delete src.aRanger; save(); closeModal(); render(); toast('✓ Fiche gardée pour cet élève'); };
+  m.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const e = L.find(x => keyOf(x.c, x.n) === b.dataset.k); closeModal();
+    const D = rattacher(src, e.c, e.n); UI.key = keyOf(D.c, D.n); go(UI.view === 'carnet' ? 'carnet' : 'home'); toast(`✓ Travail rattaché à ${e.n}`); });
 }
 /* fusion côté prof : les champs de l'élève sont remplacés, les champs du prof (corrections, pertinence) sont gardés */
 function mergeCarnets(p){
@@ -816,6 +868,7 @@ const ACT = {
     const c = el.dataset.c || (await textBox('Ta classe (ex. 2nde 4)', '')) || ''; const C = carnet(c.trim(), n); save(); go('carnet', { key:keyOf(C.c, C.n), edit:false }); },
   maison: () => { const n = ($('#m-nom').value || '').trim(), c = ($('#m-cls').value || '').trim(); if (!n) return toast('Tape ton nom et ton prénom');
     const ex = Object.values(ROOT.carnets).find(C => normName(C.n) === normName(n)), C = ex || carnet(c, n); save(); go('carnet', { key:keyOf(C.c, C.n), edit:false }); },
+  ranger: el => { const C = ROOT.carnets[keyOf(el.dataset.c, el.dataset.n)]; if (C) choisirEleve(C); },
   openCarnet: el => { const C = carnet(el.dataset.c, el.dataset.n); save(); go('carnet', { key:keyOf(C.c, C.n) }); },
   tgNeed: (el, e) => { if (e.target.closest('[data-action="setPrio"]')) return; const C = curCarnet(), id = el.dataset.id, i = C.bes.indexOf(id);
     if (i >= 0) { C.bes.splice(i, 1); if (C.prio === id) C.prio = null; } else { C.bes.push(id); if (!C.prio) C.prio = id; }

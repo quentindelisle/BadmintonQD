@@ -129,3 +129,4 @@ body.in-module #topbar,body.in-module main,body.in-module #signature,body.in-mod
 .jr-d{font-weight:900;color:#1F8D6B}
 .jr-r{font-weight:800}
 .jr-t{flex-basis:100%;color:var(--grey);font-weight:600}
+.card.ranger{border:3px solid #F07E26!important;background:#FFF4E5}
