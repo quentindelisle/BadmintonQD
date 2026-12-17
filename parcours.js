@@ -426,13 +426,68 @@ function ecrireClasses(by){
   localStorage.setItem(MOD.nuage.cle, JSON.stringify(nu)); localStorage.setItem(MOD.elobad.cle, JSON.stringify(elo));
   staleMod('nuage', 'elobad'); return nb;
 }
+/* ---------------- Résultats Elobad d'un autre appareil (sauvegarde JSON d'Elobad) ----------------
+   Fusion dans le groupe choisi, sans rien effacer : les élèves sont retrouvés par leur nom,
+   les matchs et maîtrises sont ajoutés, les points ELO gagnés ou perdus s'ajoutent à ceux du groupe.
+   Un même fichier importé deux fois n'est compté qu'une fois (matchs repérés par leur identifiant). */
+async function importEloResultats(f, groupe){
+  let data; try { data = JSON.parse(await f.text()); } catch(e){ toast('⚠️ Fichier JSON illisible', 3500); return false; }
+  if (!data || !data.classes || typeof data.classes !== 'object') { toast('⚠️ Ce n\'est pas une sauvegarde Elobad', 3500); return false; }
+  const elo = Object.assign({ classes:{}, matches:[], masteryAwards:[], activeClassId:null, adminPassword:ROOT.pin || '0000' }, readLS(MOD.elobad.cle) || {});
+  const nk = s => normName(s.nom + ' ' + s.prenom), nk2 = s => normName(s.prenom + ' ' + s.nom);
+  let tgt = Object.values(elo.classes).find(k => normName(k.name) === normName(groupe));
+  const uid = p => p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  if (!tgt) { const id = uid('c'); tgt = elo.classes[id] = { id, name:groupe, createdAt:Date.now(), students:[] }; }
+  tgt.students = tgt.students || [];
+  /* classe du fichier : celle qui a le plus d'élèves en commun avec le groupe (ou la seule) */
+  const names = new Set(tgt.students.map(nk).concat((NUAGE().roster[groupe] || []).map(x => normName(x.n || x))));
+  const src = Object.values(data.classes).map(k => ({ k, n:(k.students || []).filter(s => names.has(nk(s)) || names.has(nk2(s))).length }))
+    .sort((a, b) => b.n - a.n || (b.k.students || []).length - (a.k.students || []).length)[0];
+  if (!src) { toast('⚠️ Aucune classe dans ce fichier', 3500); return false; }
+  const S = src.k, ms = (data.matches || []).filter(m => m.classId === S.id), aw = (data.masteryAwards || []).filter(a => a.classId === S.id);
+  const known = new Set((elo.matches || []).map(m => m.id).concat((elo.masteryAwards || []).map(a => a.id)));
+  const newM = ms.filter(m => !known.has(m.id)), newA = aw.filter(a => !known.has(a.id));
+  if (!newM.length && !newA.length) { toast(ms.length ? '✓ Ces résultats sont déjà dans l\'appli' : '⚠️ Aucun match dans ce fichier pour ce groupe', 4000); return false; }
+  const info = data.enregistrement ? ` du ${data.enregistrement.jour || data.enregistrement.date}` : '';
+  if (!(await confirmBox('🏆 Importer les résultats Elobad', `Classe « ${esc(S.name)} »${esc(info)} : ${newM.length} match${newM.length > 1 ? 's' : ''}${newA.length ? ` et ${newA.length} maîtrise${newA.length > 1 ? 's' : ''}` : ''} ajoutés au groupe « ${esc(groupe)} ». Les points ELO s'ajoutent à ceux du groupe ; rien n'est effacé.`, 'Importer'))) return false;
+  /* élèves : retrouvés par le nom, sinon ajoutés */
+  const map = {}, nouveaux = []; let ajout = 0;
+  (S.students || []).forEach(s => {
+    let t = tgt.students.find(x => nk(x) === nk(s) || nk(x) === nk2(s));
+    if (!t) { t = { id:uid('s'), nom:capName(s.nom || ''), prenom:capName(s.prenom || ''), elo:100, mj:0, v:0, d:0, pf:0, pa:0, masteryElo:0, leaderWinStreak:0 }; tgt.students.push(t); ajout++; nouveaux.push(`${t.nom} ${t.prenom}`.trim()); }
+    map[s.id] = t.id;
+    /* seule la part de ce fichier qui n'est pas encore là est ajoutée (import partiel ou complet) */
+    const part = newM.length === ms.length && newA.length === aw.length;
+    if (part) { t.elo = (t.elo || 100) + ((s.elo || 100) - 100); ['mj', 'v', 'd', 'pf', 'pa', 'masteryElo'].forEach(k => t[k] = (t[k] || 0) + (s[k] || 0)); t.leaderWinStreak = s.leaderWinStreak || t.leaderWinStreak || 0; }
+  });
+  /* import partiel (une partie déjà présente) : on rejoue seulement les nouveaux écarts ELO */
+  if (!(newM.length === ms.length && newA.length === aw.length)) {
+    newM.forEach(m => { const W = tgt.students.find(x => x.id === map[m.winnerId]), L = tgt.students.find(x => x.id === map[m.winnerId === m.playerAId ? m.playerBId : m.playerAId]);
+      if (W) { W.elo += m.eloDeltaWinner || 0; W.mj++; W.v++; } if (L) { L.elo += m.eloDeltaLoser || 0; L.mj++; L.d++; } });
+    newA.forEach(a => { const t = tgt.students.find(x => x.id === map[a.studentId]); if (t) { t.elo += a.elo || 0; t.masteryElo = (t.masteryElo || 0) + (a.elo || 0); } });
+  }
+  const re = id => id ? map[id] || id : id;
+  elo.matches = (elo.matches || []).concat(newM.map(m => Object.assign({}, m, { classId:tgt.id, playerAId:re(m.playerAId), playerBId:re(m.playerBId), winnerId:re(m.winnerId), refereeId:re(m.refereeId), abandonId:re(m.abandonId) })));
+  elo.masteryAwards = (elo.masteryAwards || []).concat(newA.map(a => Object.assign({}, a, { classId:tgt.id, studentId:re(a.studentId) })));
+  /* maîtrises créées sur l'autre appareil : leur définition suit */
+  if (S.settings && Array.isArray(S.settings.masteries)) { tgt.settings = tgt.settings || JSON.parse(JSON.stringify(S.settings)); tgt.settings.masteries = tgt.settings.masteries || [];
+    S.settings.masteries.forEach(m => { if (!tgt.settings.masteries.some(x => x.id === m.id)) tgt.settings.masteries.push(m); }); }
+  if (!elo.activeClassId) elo.activeClassId = tgt.id;
+  localStorage.setItem(MOD.elobad.cle, JSON.stringify(elo)); staleMod('elobad');
+  /* élèves qui n'étaient pas dans le groupe : ajoutés aussi à la liste (carnet, nuage) */
+  if (nouveaux.length) { const nu = readLS(MOD.nuage.cle) || {}; nu.roster = nu.roster || {}; const L = nu.roster[groupe] = nu.roster[groupe] || [];
+    nouveaux.forEach(n => { if (!L.some(x => normName(x.n || x) === normName(n))) L.push({ n, s:'' }); }); L.sort((a, b) => String(a.n || a).localeCompare(String(b.n || b), 'fr'));
+    localStorage.setItem(MOD.nuage.cle, JSON.stringify(nu)); staleMod('nuage'); }
+  toast(`✓ ${newM.length} match${newM.length > 1 ? 's' : ''} importé${newM.length > 1 ? 's' : ''} dans « ${groupe} »${ajout ? ` · ${ajout} élève${ajout > 1 ? 's' : ''} ajouté${ajout > 1 ? 's' : ''}` : ''}`, 4500);
+  render(); return true;
+}
 function viewClasses(){
   const R = NUAGE().roster || {}, elo = readLS(MOD.elobad.cle) || { classes:{} }, cls = Object.keys(R).sort((a, b) => a.localeCompare(b, 'fr'));
   return `<div class="card"><h2>📥 Importer un groupe</h2><p>Export Pronote (liste d'élèves) ou fichier Excel / CSV avec les colonnes Nom, Prénom, Sexe. Un fichier = un groupe, que tu nommes (ex. « Vendredi ») : les élèves restent ensemble même s'ils viennent de plusieurs classes. Une seule fois : le groupe sert au carnet, au nuage de points et à Elobad.</p>
       <div class="btn-row"><label class="btn primary keep-txt">📥 Choisir le fichier<input type="file" accept=".xlsx,.xls,.ods,.csv,.txt" hidden data-action="importClasse"></label></div></div>
     <div class="card"><h2>👥 Groupes</h2>${cls.length ? `<table class="tbl suivi"><thead><tr><th>Groupe</th><th>Élèves</th><th>Elobad</th><th></th></tr></thead><tbody>
       ${cls.map(c => { const ec = Object.values(elo.classes || {}).find(k => normName(k.name) === normName(c));
-        return `<tr><td><b>${esc(c)}</b></td><td>${(R[c] || []).length}</td><td>${ec ? `✓ ${ec.students.length}` : '–'}</td><td><button class="btn keep-txt" data-action="syncCls" data-c="${esc(c)}">↻ Envoyer à Elobad</button>${icoBtn('✎', 'Renommer le groupe', `data-action="renCls" data-c="${esc(c)}"`)}${icoBtn('🗑', 'Supprimer le groupe', `data-action="delCls" data-c="${esc(c)}"`)}</td></tr>`; }).join('')}</tbody></table>`
+        return `<tr><td><b>${esc(c)}</b></td><td>${(R[c] || []).length}</td><td>${ec ? `✓ ${ec.students.length}` : '–'}</td><td><button class="btn keep-txt" data-action="syncCls" data-c="${esc(c)}">↻ Envoyer à Elobad</button><label class="btn keep-txt">🏆 Importer des résultats Elobad<input type="file" accept=".json,application/json" hidden data-action="importElo" data-c="${esc(c)}"></label>${icoBtn('✎', 'Renommer le groupe', `data-action="renCls" data-c="${esc(c)}"`)}${icoBtn('🗑', 'Supprimer le groupe', `data-action="delCls" data-c="${esc(c)}"`)}</td></tr>`; }).join('')}</tbody></table>`
       : '<p class="muted">Aucune liste pour le moment.</p>'}
       <p class="muted">✎ Renommer un groupe avec le nom d'un autre groupe les réunit (ex. 3 classes → « Vendredi »). Garçon / fille, ajouter ou retirer un élève : dans le nuage de points (✎ sur la liste), puis « ↻ Envoyer à Elobad ».</p></div>`;
 }
@@ -751,6 +806,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', async e => {
   const el = e.target;
   if (el.dataset.action === 'importTravaux' && el.files.length) { await importTravaux([...el.files]); el.value = ''; return; }
+  if (el.dataset.action === 'importElo' && el.files[0]) { const f = el.files[0]; el.value = ''; await importEloResultats(f, el.dataset.c); return; }
   if (el.dataset.action === 'importClasse' && el.files[0]) { const f = el.files[0]; el.value = ''; await importClasse(f); return; }
   if (el.dataset.action !== 'restore' || !el.files[0]) return;
   try { const o = JSON.parse(await el.files[0].text());

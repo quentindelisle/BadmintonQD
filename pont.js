@@ -23,6 +23,11 @@
     }
     if (dir === 'elobad' && typeof DB !== 'undefined') {
       if (DB.adminPassword !== pin) { DB.adminPassword = pin; saveDB(); }
+      /* « Importer JSON » d'Elobad remplaçait tout : dans l'appli, les résultats sont AJOUTÉS à la classe affichée */
+      if (window.parent !== window && typeof parent.importEloResultats === 'function' && typeof importJson === 'function')
+        importJson = function(file){ var c = typeof activeClass === 'function' && activeClass();
+          if (!c) { toast('Choisis d’abord une classe', 'err'); return; }
+          parent.importEloResultats(file, c.name).then(function(ok){ if (ok) location.reload(); }); };
       if (typeof renderAdmin === 'function') {
         var r = renderAdmin;
         renderAdmin = function(){ if (prof) STATE.adminUnlocked = true; return r.apply(this, arguments); };

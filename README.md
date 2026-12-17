@@ -13,6 +13,8 @@ Une seule appli : les onglets en haut (📒 Carnet · 🔍 Nuage de points · �
 
 **Groupes** (prof → 👥) : un fichier importé (export Pronote, Excel ou CSV) = un groupe que l'enseignant nomme (ex. « Vendredi »), même si les élèves viennent de plusieurs classes. Il sert au carnet, au nuage de points et à Elobad (élèves à 100 ELO, ceux déjà présents gardent leur ELO). Renommer un groupe avec le nom d'un autre les réunit. L'import du nuage de points passe aussi par là.
 
+**Résultats Elobad d'un autre appareil** (👥 Groupes → 🏆, ou « Importer JSON » dans l'onglet Elobad) : la sauvegarde JSON d'Elobad (ancien ou nouveau format) est **ajoutée** au groupe, sans rien effacer. Élèves retrouvés par leur nom, matchs et maîtrises ajoutés, points ELO additionnés ; un fichier importé deux fois n'est compté qu'une fois.
+
 ## Le parcours de l'élève (carnet en 6 étapes)
 
 1. **Observer** : le nuage de points repère un manque (repères AFL1, besoins suggérés).
