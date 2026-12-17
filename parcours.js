@@ -565,6 +565,8 @@ function viewReglages(){
     <div class="card"><h2>ℹ️ Versions</h2><table class="tbl suivi"><tbody><tr><td><b>Badminton</b> (l'appli)</td><td>v${esc(APP_VERSION)}</td><td></td></tr>
       ${Object.entries(MOD).map(([k, M]) => { const V = (window.MODULES_VERSIONS || {})[k] || {};
         return `<tr><td>${M.ico} ${esc(M.nom)}</td><td>${V.version ? 'v' + esc(V.version) : '<span class="muted">pas de numéro</span>'}</td><td class="muted">${V.date ? 'copie du ' + esc(V.date.split('-').reverse().join('/')) + ' · ' + esc(V.commit) : ''}</td></tr>`; }).join('')}</tbody></table></div>
+    <div class="card"><h2>🔄 Mise à jour</h2><p>L'appli se met à jour toute seule quand la tablette est connectée. Si une ancienne version reste affichée, ce bouton vide la mémoire cache (les données des élèves sont gardées) et recharge la dernière version.</p>
+      <div class="btn-row"><button class="btn keep-txt" data-action="forceMaj">🔄 Forcer la mise à jour</button></div></div>
     <div class="card"><h2>🗑 Carnets</h2><div class="btn-row"><button class="btn red keep-txt" data-action="wipe">🗑 Effacer tous les carnets de la tablette</button></div></div>`;
 }
 function backupReminder(){
@@ -731,6 +733,12 @@ const ACT = {
   setPert: el => { const C = curCarnet(), v = +el.dataset.v; keepCorr(C); C.prof = Object.assign({}, C.prof, { pert:C.prof && C.prof.pert === v ? null : v }); save(); render(); },
   saveRetour: () => { const C = curCarnet(); keepCorr(C); C.prof = Object.assign({}, C.prof, { d:new Date().toISOString() }); delete C.prof.nouv; save(); render(); toast('✓ Retour enregistré'); },
   exportCsv: () => exportCsv(),
+  /* vide les caches hors ligne de l'appli (jamais les données : localStorage n'est pas touché) et recharge */
+  forceMaj: async () => {
+    if (!navigator.onLine) return toast('⚠️ Connecte la tablette à internet d\'abord');
+    try { if (navigator.serviceWorker) for (const r of await navigator.serviceWorker.getRegistrations()) if (r.scope.startsWith(new URL('./', location).href)) await r.unregister();
+      if (window.caches) for (const k of await caches.keys()) if (k.startsWith('badminton-qd-')) await caches.delete(k); } catch(e){}
+    location.replace(location.pathname + '?maj=' + Date.now()); },
   backup: async () => { await downloadJSON(await encodeBackup(ROOT), `sauvegarde-badminton-cycle-${new Date().toISOString().slice(0, 10)}.json`); ROOT.lastBackup = Date.now(); save(); render(); },
   setPin: async () => { const p = await textBox('Nouveau code (4 chiffres)', ''); if (!/^\d{4}$/.test(p || '')) return p && toast('4 chiffres'); ROOT.pin = p; save(); staleMod('nuage', 'elobad'); toast('✓ Code changé pour toute l\'appli'); },
   wipe: async () => { if (await confirmBox('Effacer les carnets', 'Tous les carnets, corrections et notes de cette tablette seront effacés. As-tu fait une sauvegarde ?', 'Effacer', true)) { ROOT.carnets = {}; save(); go('home'); } },
