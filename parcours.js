@@ -398,10 +398,11 @@ function viewFiche(C){
     ${prof ? T('🔀', 'Rattacher à un autre élève', `data-action="ranger" data-c="${esc(C.c)}" data-n="${esc(C.n)}"`, 't-gris') + T('🗑', 'Supprimer la fiche', 'data-action="delFiche"', 't-rouge') : T('👥', 'Changer d\'élève', 'data-action="go" data-view="home"', 't-gris')}</div>`;
   const B = C.bes.filter(id => besoinTxt(C, id));
   const besC = `<section class="card f-bes"><h2>🧭 ${prof ? 'Ses' : 'Mes'} besoins</h2>
-    ${B.length ? B.map(id => `<div class="prio-box ${id === C.prio ? '' : 'second'}">${prof || id === C.prio ? '' : `<button class="nb-star" data-action="prioNeed" data-id="${id}" title="Rendre prioritaire">☆</button>`}${id === C.prio ? '★' : prof ? '☆' : ''} <b>${esc(besoinTxt(C, id))}</b><small>${esc((FAM[besoinFam(C, id)] || { nom:'Autre' }).nom)}${id === C.prio && B.length > 1 ? ' · prioritaire' : ''}</small>${prof ? '' : `<button class="nb-x" data-action="dropNeed" data-id="${id}" aria-label="Retirer ce besoin" title="Retirer ce besoin">✕</button>`}</div>`).join('')
+    ${B.length ? B.map(id => `<div class="prio-box ${id === C.prio ? '' : 'second'}">${prof || id === C.prio ? '' : `<button class="nb-star" data-action="prioNeed" data-id="${id}" title="Rendre prioritaire">☆</button>`}${id === C.prio ? '★' : prof ? '☆' : ''} <b>${esc(besoinTxt(C, id))}</b><small>${esc((FAM[besoinFam(C, id)] || { nom:'Autre' }).nom)}${id === C.prio && B.length > 1 ? ' · prioritaire' : ''}</small>${prof ? '' : `<span class="nb-act"><button class="btn green keep-txt" data-action="doneNeed" data-id="${id}" title="J'ai progressé : je n'ai plus ce besoin">🏅 J'ai progressé</button><button class="btn keep-txt" data-action="dropNeed" data-id="${id}" title="Supprimer ce besoin (choisi par erreur)">✕ Supprimer</button></span>`}</div>`).join('')
         + (C.ref ? `<p class="muted">Choisi${B.length > 1 ? 's' : ''} le ${fdate(C.ref)}</p>` : '')
       : `<p>${prof ? 'Pas encore de besoin choisi.' : 'Identifie un ou deux besoins à travailler.'}</p>`}
     ${sug.length ? `<p class="muted">Le nuage de points repère : ${sug.slice(0, 4).map(id => esc(besoinTxt(C, id))).join(' · ')}</p>` : ''}
+    ${(C.depasses || []).length ? `<div class="depasses"><b>🏅 Besoins dépassés</b>${C.depasses.map(x => `<span class="dep">✓ ${esc(x.txt)} <small>le ${fdate(x.d)}</small></span>`).join('')}</div>` : ''}
     ${prof ? '' : `<div class="btn-row"><button class="btn primary keep-txt" data-action="needs">🧭 ${B.length ? 'Changer' : 'Choisir'} mes besoins</button></div>`}</section>`;
   const att = enAttente(C) ? `<div class="attente"><b>⚠️ Ta situation « ${esc(bsCurrent().title || 'sans titre')} » n'est pas enregistrée.</b><span>Elle ne compte pas tant que tu ne l'as pas enregistrée dans ta fiche.</span>
       <div class="btn-row"><button class="btn primary keep-txt" data-action="saveBs">💾 Enregistrer dans ma fiche</button><button class="btn keep-txt" data-action="tab" data-k="badsitu">✏️ Continuer dans BadSitu</button></div></div>` : '';
@@ -474,7 +475,7 @@ function needsModal(C){
 
 /* ---------------- Élève : envoi au prof / réception ---------------- */
 /* la note de pertinence n'est jamais dans un paquet : seuls corrections, version corrigée et date du retour voyagent */
-const packCarnet = C => ({ c:C.c, n:C.n, bes:C.bes, autres:C.autres, prio:C.prio, ref:C.ref, refPrio:C.refPrio, bu:C.bu || 0, u:C.u, d:new Date().toISOString(),
+const packCarnet = C => ({ c:C.c, n:C.n, bes:C.bes, depasses:C.depasses || [], autres:C.autres, prio:C.prio, ref:C.ref, refPrio:C.refPrio, bu:C.bu || 0, u:C.u, d:new Date().toISOString(),
   sits:(C.sits || []).map(S => Object.assign({ id:S.id, data:S.data, d:S.d, u:S.u || 0, env:S.env || null, real:S.real || [], journal:S.journal || {} },
     S.prof && S.prof.d ? { pr:{ corr:S.prof.corr || '', sitc:S.prof.sitc || null, d:S.prof.d } } : {})) });
 /* situations d'un paquet (les paquets d'avant la v2.0 n'en ont qu'une) */
@@ -487,7 +488,7 @@ function sitsDe(r){
 /* fusion d'un paquet dans une fiche ; cote 'prof' : garde corrections et notes du prof ; cote 'eleve' : reçoit les retours */
 function mergeInto(C, r, cote){
   migre(C);
-  if ((r.bu || r.u || 0) >= (C.bu || 0) && ((r.bes || []).length || r.bu)) Object.assign(C, { bes:r.bes, autres:r.autres || [], prio:r.prio || null, ref:r.ref || null, refPrio:r.refPrio || r.prio || null, bu:r.bu || r.u || 0 });
+  if ((r.bu || r.u || 0) >= (C.bu || 0) && ((r.bes || []).length || (r.depasses || []).length || r.bu)) Object.assign(C, { bes:r.bes, depasses:r.depasses || C.depasses || [], autres:r.autres || [], prio:r.prio || null, ref:r.ref || null, refPrio:r.refPrio || r.prio || null, bu:r.bu || r.u || 0 });
   const supp = new Set(ROOT.sitSupp || []);
   sitsDe(r).forEach(x => {
     if (supp.has(x.id)) return;
@@ -994,6 +995,13 @@ const ACT = {
   dropNeed: el => { const C = curCarnet(), id = el.dataset.id; C.bes = C.bes.filter(x => x !== id); C.autres = (C.autres || []).filter(a => a.id !== id);
     if (C.prio === id) { C.prio = C.bes[0] || null; C.refPrio = C.prio; C.ref = C.prio ? new Date().toISOString() : null; }
     C.bu = C.u = Date.now(); save(); render(); toast('Besoin retiré'); },
+  /* l'élève déclare avoir progressé : le besoin passe dans « Besoins dépassés » (gardé dans la fiche, vu par le prof) */
+  doneNeed: async el => { const C = curCarnet(), id = el.dataset.id, txt = besoinTxt(C, id);
+    if (!(await confirmBox('🏅 J\'ai progressé', `Tu n'as plus besoin de travailler « ${esc(txt)} » ? Il sera rangé dans tes besoins dépassés.`, 'Oui, j\'ai progressé'))) return;
+    C.depasses = (C.depasses || []).filter(x => x.id !== id).concat({ id, txt, fam:besoinFam(C, id), d:new Date().toISOString() });
+    C.bes = C.bes.filter(x => x !== id); C.autres = (C.autres || []).filter(a => a.id !== id);
+    if (C.prio === id) { C.prio = C.bes[0] || null; C.refPrio = C.prio; C.ref = C.prio ? new Date().toISOString() : null; }
+    C.bu = C.u = Date.now(); save(); render(); toast('🏅 Bravo ! Choisis un nouveau besoin à travailler', 3500); },
   prioNeed: el => { const C = curCarnet(); C.prio = el.dataset.id; C.ref = new Date().toISOString(); C.refPrio = C.prio; C.bu = C.u = Date.now(); save(); render(); },
   delObs: async el => { const id = el.dataset.id, nu = readLS(MOD.nuage.cle) || {}, o = (nu.obs || {})[id];
     if (!(await confirmBox('🗑 Supprimer l\'observation', `Observation${o ? ` du ${fdate(o.d)} (${o.sh.length} frappes)` : ''} supprimée de la fiche et du nuage de points. ${isProf() ? 'Elle disparaîtra aussi des tablettes élèves avec 📲 l\'état du cycle.' : ''}`, 'Supprimer', true))) return;
