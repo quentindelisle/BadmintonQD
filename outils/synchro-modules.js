@@ -20,11 +20,17 @@ const copyDir = (a, b) => { fs.mkdirSync(b, { recursive:true });
     fs.statSync(s).isDirectory() ? copyDir(s, d) : fs.copyFileSync(s, d); } };
 
 const onlyPrepare = process.argv.includes('--sans-telechargement');
+/* versions des modules recopiés (affichées dans ⚙️ Réglages) */
+const VFILE = path.join(ROOT, 'modules-versions.js');
+const VERS = (() => { try { return JSON.parse(fs.readFileSync(VFILE, 'utf8').replace(/^[^{]*/, '').replace(/;\s*$/, '')); } catch(e){ return {}; } })();
 for (const M of MODULES) {
   const dest = path.join(ROOT, M.dir);
   if (!onlyPrepare) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mod-'));
     cp.execFileSync('git', ['clone', '-q', '--depth', '1', `https://github.com/${M.repo}.git`, tmp], { stdio:'inherit' });
+    const git = a => cp.execFileSync('git', ['-C', tmp].concat(a)).toString().trim();
+    const act = fs.existsSync(path.join(tmp, 'activite.js')) ? (fs.readFileSync(path.join(tmp, 'activite.js'), 'utf8').match(/version:\s*'([^']+)'/) || [])[1] : null;
+    VERS[M.dir] = { version:act || null, commit:git(['rev-parse', '--short', 'HEAD']), date:git(['log', '-1', '--format=%cs']) };
     fs.rmSync(dest, { recursive:true, force:true }); copyDir(tmp, dest); fs.rmSync(tmp, { recursive:true, force:true });
     console.log(`✓ ${M.dir} ← ${M.repo}`);
   }
@@ -35,6 +41,8 @@ for (const M of MODULES) {
   fs.writeFileSync(idx, h);
   fs.writeFileSync(path.join(dest, M.sw), SW_MODULE);
 }
+
+fs.writeFileSync(VFILE, 'window.MODULES_VERSIONS = ' + JSON.stringify(VERS, null, 2) + ';\n');
 
 /* liste des fichiers à garder hors ligne + version du cache = empreinte du contenu */
 const EXCL = /^(\.|outils\/|deploiement\/|publier\.cmd$|README\.md$|sw-commun\.js$)/;

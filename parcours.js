@@ -562,6 +562,9 @@ function viewReglages(){
   return `<div class="card"><h2>💾 Sauvegarde</h2><p>Les carnets, corrections et notes de pertinence restent sur cette tablette : sauvegarde-les régulièrement.</p>
       <div class="btn-row"><button class="btn primary keep-txt" data-action="backup">💾 Sauvegarder</button><label class="btn keep-txt">📂 Restaurer<input type="file" accept=".json,application/json" hidden data-action="restore"></label></div></div>
     <div class="card"><h2>🔒 Code enseignant</h2><p>Un seul code pour toute l'appli : il sert aussi au nuage de points et à l'administration d'Elobad, qui s'ouvrent directement en mode prof quand l'appli est déverrouillée.</p><div class="btn-row"><button class="btn keep-txt" data-action="setPin">✎ Changer le code</button></div></div>
+    <div class="card"><h2>ℹ️ Versions</h2><table class="tbl suivi"><tbody><tr><td><b>Badminton</b> (l'appli)</td><td>v${esc(APP_VERSION)}</td><td></td></tr>
+      ${Object.entries(MOD).map(([k, M]) => { const V = (window.MODULES_VERSIONS || {})[k] || {};
+        return `<tr><td>${M.ico} ${esc(M.nom)}</td><td>${V.version ? 'v' + esc(V.version) : '<span class="muted">pas de numéro</span>'}</td><td class="muted">${V.date ? 'copie du ' + esc(V.date.split('-').reverse().join('/')) + ' · ' + esc(V.commit) : ''}</td></tr>`; }).join('')}</tbody></table></div>
     <div class="card"><h2>🗑 Carnets</h2><div class="btn-row"><button class="btn red keep-txt" data-action="wipe">🗑 Effacer tous les carnets de la tablette</button></div></div>`;
 }
 function backupReminder(){

@@ -2,7 +2,7 @@
    FICHIER GÉNÉRÉ par outils/synchro-modules.js : ne pas le modifier à la main.
    Réseau d'abord (toujours la dernière version en ligne), cache si hors connexion.
    La version du cache change toute seule dès qu'un fichier du site change. */
-const CACHE = 'badminton-qd-d782332ad0';
+const CACHE = 'badminton-qd-14093a7462';
 const BASE = new URL(self.__BADROOT || './', self.location);
 const FICHIERS = [
   "activite.js",
@@ -36,6 +36,7 @@ const FICHIERS = [
   "lib/zxing-reader.js",
   "lib/zxing_reader.wasm",
   "manifest.webmanifest",
+  "modules-versions.js",
   "nuage/activite.js",
   "nuage/app.css",
   "nuage/app.js",

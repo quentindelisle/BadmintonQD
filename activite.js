@@ -16,7 +16,7 @@ window.APP_CONFIG = {
   author: 'Quentin Delisle',
   color: '#000091',                  // bleu France (académie de Nantes)
   accent: '#1F8D6B',                 // vert d'eau foncé
-  version: '1.0.0',                  // à augmenter à chaque mise en ligne (sw.js : CACHE)
+  version: '1.4.0',                  // à augmenter à chaque mise en ligne (affichée en bas à gauche et dans ⚙️ Réglages)
 
   /* Modules : dossiers servis à la même adresse (copiés depuis leurs dépôts avec outils/synchro-modules.cmd) */
   modules: {
