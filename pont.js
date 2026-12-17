@@ -34,7 +34,11 @@
       if (J && J.n && Date.now() - (J.t || 0) < 120000) {
         sessionStorage.removeItem('bqd_joueur');
         if (!ROOT.role) { ROOT.role = hub.role === 'prof' ? 'prof' : 'eleve'; save(); }
-        if (paneObs('g')) { go('obs'); toast('🏁 Termine d\'abord l\'observation en cours', 4000); }
+        var po = paneObs('g');
+        /* observation ouverte sans aucune frappe : on la retire, le nouvel élève prend la place */
+        if (po && !(po.sh || []).length) { delete ROOT.obs[po.id]; ROOT.panes.g = null; save(); po = null; }
+        if (po && normName(po.j) === normName(J.n)) go('obs');   // c'est déjà lui qui est observé
+        else if (po) { go('obs'); toast('💾 Enregistre ou arrête d\'abord l\'observation en cours', 4000); }
         else {
           var cls = paneClass('g'), nom = J.n;
           if (cls) (ROOT.roster[cls] || []).forEach(function(x){ if (normName(x.n || x) === normName(J.n)) nom = x.n || x; });
