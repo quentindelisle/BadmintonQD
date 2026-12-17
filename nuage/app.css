@@ -234,5 +234,23 @@ button.ph-name{background:none;border:0;padding:0;margin:0;text-align:left;font:
 .danger-l{color:#C9191E!important}
 .rn-form{display:flex;flex-direction:column;gap:10px}
 .save-btn{min-height:44px;font-size:16px;border-radius:999px}
-@media (max-height:500px){ .obs-wrap.solo .ph-btns{flex-wrap:wrap} .obs-wrap.solo .save-btn{flex-basis:100%;min-height:36px;font-size:15px} }
+@media (max-height:500px){ .obs-wrap.solo .ph-btns{flex-wrap:wrap} }
 .obs-wrap.solo .pane-top>*,.obs-wrap.solo .pane-head>*{flex-shrink:0}
+/* 2.9 : « Fin de l'observation » en bas de la colonne de gauche (1 observateur), dans l'en-tête (2 observateurs) */
+.obs-wrap.solo .fin-head,.obs-wrap.duo .fin-foot{display:none}
+.obs-wrap.solo .fin-foot{margin-top:auto;width:100%;min-height:52px;font-size:16px;white-space:normal;line-height:1.15;padding:6px 10px}
+.obs-wrap.duo .fin-head{font-size:14px;padding:0 10px}
+@media (max-height:500px){ .obs-wrap.solo .fin-foot{min-height:40px;font-size:14px} }
+@media (max-height:500px){ .obs-wrap.solo .pane-msg .legend{display:none} .obs-wrap.solo .pane-msg{min-height:0} }
+/* 2.10 : annuler l'observation, onglets de navigation */
+.obs-wrap.solo .cancel-head,.obs-wrap.duo .cancel-foot{display:none}
+.cancel-foot{margin-top:auto;width:100%;min-height:40px;font-size:14px;color:#C9191E!important;background:#fff!important;border-color:#F3C4C2!important;border-radius:999px;white-space:normal;line-height:1.15}
+.obs-wrap.solo .cancel-foot+.fin-foot{margin-top:6px}
+.cancel-head{color:#C9191E!important}
+.tb-nav{display:inline-flex;gap:4px;align-items:center;margin-right:4px}
+.tb-nav .nav-btn.on{background:var(--navy,#000091)!important;color:#fff!important;border-color:var(--navy,#000091)!important}
+@media (max-width:700px){ .tb-nav{gap:2px} #tb-right .tb-nav .btn.ico-btn{min-width:38px;padding:2px 6px} }
+/* appli assemblée : pendant l'observation, le bouton rond de retour à l'appli (⌂) prend la place du logo du bandeau
+   au lieu de cacher les boutons de la colonne de gauche */
+body.obs-mode #bad-retour{top:calc(6px + env(safe-area-inset-top,0px))!important;bottom:auto!important;left:10px!important;width:44px!important;height:44px!important;font-size:22px!important;line-height:38px!important}
+@media (max-height:500px){ body.obs-mode #bad-retour{top:2px!important;width:36px!important;height:36px!important;font-size:18px!important;line-height:30px!important} }

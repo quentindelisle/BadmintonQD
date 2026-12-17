@@ -12,7 +12,7 @@ window.APP_CONFIG = {
   author: 'Quentin Delisle',
   color: '#000091',                  // bleu France (académie de Nantes, comme BadSitu)
   accent: '#1F8D6B',                 // vert d'eau foncé (académie de Nantes)
-  version: '2.8.0',                  // à augmenter à chaque mise en ligne (sw.js : CACHE)
+  version: '2.10.0',                  // à augmenter à chaque mise en ligne (sw.js : CACHE)
   url: '',                           // adresse en ligne si connue ; sinon l'enseignant la saisit une fois
 
   /* Saisie : on touche le terrain là où le volant arrive ; la DURÉE de l'appui donne la trajectoire

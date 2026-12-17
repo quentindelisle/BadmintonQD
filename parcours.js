@@ -290,6 +290,8 @@ function precharger(){ Object.keys(MOD).filter(k => k !== 'elobad' || isProf()).
 function showTab(k, reload, sansHisto){
   const avant = TAB.cur;
   TAB.cur = k; document.body.classList.toggle('in-module', k !== 'carnet');
+  /* l'entrée d'historique de l'appli passe avant celles que le module ajoute lui-même */
+  if (!sansHisto && avant !== k) histo();
   if (k !== 'carnet') {
     const neuf = !$(`#frames iframe[data-k="${k}"]`), f = cadre(k);
     if (!neuf && (reload || TAB.stale[k])) {
@@ -300,7 +302,6 @@ function showTab(k, reload, sansHisto){
     TAB.stale[k] = false;
   } else render();
   $$('#frames iframe').forEach(f => f.hidden = f.dataset.k !== k);
-  if (!sansHisto && avant !== k) histo();
   renderTabs();
 }
 const staleMod = (...ks) => ks.forEach(k => TAB.stale[k] = true);
