@@ -218,3 +218,12 @@ body.in-module #frames{isolation:isolate}
 .modal.wide:has(.obs-pop){max-width:94vw}
 @media (max-width:800px){ .obs-pop{grid-template-columns:1fr} }
 .op-esp>b{white-space:nowrap}
+
+/* modifier la liste des élèves */
+.ed-h,.ed-row{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center;margin:4px 0}
+.ed-h{font-weight:800;color:var(--grey);font-size:14px}
+.ed-row input{min-height:46px;font-size:17px;width:100%}
+.ed-row.del input{text-decoration:line-through;opacity:.5}
+.ed-b{display:flex;gap:6px}
+.sx-b{width:44px;height:44px;border-radius:50%;border:2px solid #CBD3E1;background:#fff;font-weight:900}
+.sx-b.on.F{background:#C7357F;border-color:#C7357F;color:#fff}.sx-b.on.G{background:#2A6FDB;border-color:#2A6FDB;color:#fff}

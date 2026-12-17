@@ -749,9 +749,59 @@ function viewClasses(){
       <div class="btn-row"><label class="btn primary keep-txt">📥 Choisir le fichier<input type="file" accept=".xlsx,.xls,.ods,.csv,.txt" hidden data-action="importClasse"></label></div></div>
     <div class="card"><h2>👥 Groupes</h2>${cls.length ? `<table class="tbl suivi"><thead><tr><th>Groupe</th><th>Élèves</th><th>Elobad</th><th></th></tr></thead><tbody>
       ${cls.map(c => { const ec = Object.values(elo.classes || {}).find(k => normName(k.name) === normName(c));
-        return `<tr class="${c === groupeActif() ? 'grp-on' : ''}"><td><button class="chip ${c === groupeActif() ? 'on' : ''}" data-action="pickCls" data-c="${esc(c)}">${c === groupeActif() ? '✓ ' : ''}${esc(c)}</button></td><td>${(R[c] || []).length}</td><td>${ec ? `✓ ${ec.students.length}` : '–'}</td><td><button class="btn keep-txt" data-action="syncCls" data-c="${esc(c)}">↻ Envoyer à Elobad</button><label class="btn keep-txt">🏆 Importer des résultats Elobad<input type="file" accept=".json,application/json" hidden data-action="importElo" data-c="${esc(c)}"></label>${icoBtn('✎', 'Renommer le groupe', `data-action="renCls" data-c="${esc(c)}"`)}${icoBtn('🗑', 'Supprimer le groupe', `data-action="delCls" data-c="${esc(c)}"`)}</td></tr>`; }).join('')}</tbody></table>`
+        return `<tr class="${c === groupeActif() ? 'grp-on' : ''}"><td><button class="chip ${c === groupeActif() ? 'on' : ''}" data-action="pickCls" data-c="${esc(c)}">${c === groupeActif() ? '✓ ' : ''}${esc(c)}</button></td><td>${(R[c] || []).length}</td><td>${ec ? `✓ ${ec.students.length}` : '–'}</td><td><button class="btn primary keep-txt" data-action="editEleves" data-c="${esc(c)}">✎ Modifier les élèves</button><button class="btn keep-txt" data-action="syncCls" data-c="${esc(c)}">↻ Envoyer à Elobad</button><label class="btn keep-txt">🏆 Importer des résultats Elobad<input type="file" accept=".json,application/json" hidden data-action="importElo" data-c="${esc(c)}"></label>${icoBtn('✎', 'Renommer le groupe', `data-action="renCls" data-c="${esc(c)}"`)}${icoBtn('🗑', 'Supprimer le groupe', `data-action="delCls" data-c="${esc(c)}"`)}</td></tr>`; }).join('')}</tbody></table>`
       : '<p class="muted">Aucune liste pour le moment.</p>'}
-      <p class="muted">✎ Renommer un groupe avec le nom d'un autre groupe les réunit (ex. 3 classes → « Vendredi »). Garçon / fille, ajouter ou retirer un élève : dans le nuage de points (✎ sur la liste), puis « ↻ Envoyer à Elobad ».</p></div>`;
+      <p class="muted">✎ Renommer un groupe avec le nom d'un autre groupe les réunit (ex. 3 classes → « Vendredi »). « ✎ Modifier les élèves » : corriger un nom ou un prénom, fille / garçon, ajouter ou retirer un élève ; c'est fait partout (fiches, nuage de points, Elobad).</p></div>`;
+}
+/* ---------------- Modifier la liste d'un groupe (prof) ----------------
+   Nom, prénom, fille / garçon, ajout, retrait : écrit dans le nuage (liste, observations), les fiches et Elobad (ELO et matchs gardés). */
+function elevesModal(c){
+  const db0 = readLS(MOD.elobad.cle);
+  let L = (NUAGE().roster[c] || []).map(x => { const n = typeof x === 'string' ? x : x.n, p = nomPrenom(n, db0); return { old:n, nom:p.nom, prenom:p.prenom, s:x.s || '' }; });
+  const m = modal(`<h2>✎ Élèves du groupe « ${esc(c)} »</h2><div id="ed-list"></div>
+    <div class="btn-row"><button class="btn keep-txt" data-add>➕ Ajouter un élève</button></div>
+    <div class="btn-row spread nd-foot"><button class="btn ghost" data-x>Annuler</button><button class="btn primary keep-txt" data-ok>✓ Enregistrer</button></div>`, { wide:true });
+  const lire = () => m.querySelectorAll('.ed-row').forEach((r, i) => { L[i].nom = r.querySelector('.ed-nom').value.trim(); L[i].prenom = r.querySelector('.ed-pre').value.trim(); });
+  const draw = () => { m.querySelector('#ed-list').innerHTML = `<div class="ed-h"><span>Nom</span><span>Prénom</span><span></span></div>` + L.map((x, i) => `<div class="ed-row ${x.del ? 'del' : ''}">
+      <input class="ed-nom" value="${esc(x.nom)}" placeholder="Nom" ${x.del ? 'disabled' : ''}><input class="ed-pre" value="${esc(x.prenom)}" placeholder="Prénom" ${x.del ? 'disabled' : ''}>
+      <span class="ed-b"><button class="sx-b ${x.s === 'F' ? 'on F' : ''}" data-s="F" data-i="${i}">F</button><button class="sx-b ${x.s === 'G' ? 'on G' : ''}" data-s="G" data-i="${i}">G</button>
+      <button class="btn keep-txt ${x.del ? '' : 'red'}" data-del="${i}">${x.del ? '↩ Garder' : '🗑'}</button></span></div>`).join(''); };
+  m.addEventListener('click', async e => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.dataset.s) { lire(); const x = L[+t.dataset.i]; x.s = x.s === t.dataset.s ? '' : t.dataset.s; return draw(); }
+    if (t.dataset.del != null) { lire(); const x = L[+t.dataset.del]; if (!x.old) L.splice(+t.dataset.del, 1); else x.del = !x.del; return draw(); }
+    if (t.hasAttribute('data-add')) { lire(); L.push({ old:null, nom:'', prenom:'', s:'' }); draw(); const r = m.querySelectorAll('.ed-nom'); r[r.length - 1].focus(); return; }
+    if (t.hasAttribute('data-x')) return closeModal();
+    if (t.hasAttribute('data-ok')) { lire(); enregistrerEleves(c, L); closeModal(); render(); }
+  });
+  draw();
+}
+function enregistrerEleves(c, L){
+  const nu = readLS(MOD.nuage.cle) || {}; nu.roster = nu.roster || {}; nu.obs = nu.obs || {};
+  const db = Object.assign({ classes:{}, matches:[], masteryAwards:[], activeClassId:null, adminPassword:ROOT.pin || '0000' }, readLS(MOD.elobad.cle) || {});
+  let ec = Object.values(db.classes).find(k => normName(k.name) === normName(c));
+  if (!ec) { const id = 'c_' + Date.now().toString(36) + rnd(4); ec = db.classes[id] = { id, name:c, createdAt:Date.now(), students:[] }; }
+  const uid = () => 's_' + Date.now().toString(36) + rnd(5), out = []; let ren = 0, add = 0, del = 0;
+  L.forEach(x => {
+    const nom = capName(x.nom), prenom = capName(x.prenom), n = `${nom} ${prenom}`.trim();
+    const es = x.old ? ec.students.find(s => sameName(s.nom + ' ' + s.prenom, x.old)) : null;
+    if (x.del) { del++;
+      /* Elobad : un élève qui a joué garde ses matchs (classement), sinon il est retiré */
+      if (es && !(db.matches || []).some(mm => mm.playerAId === es.id || mm.playerBId === es.id)) ec.students = ec.students.filter(s => s !== es);
+      return; }
+    if (!n) return;
+    out.push({ n, s:x.s }); ROOT.noms[normName(n)] = { nom, prenom };
+    if (!x.old) { add++; if (!ec.students.some(s => sameName(s.nom + ' ' + s.prenom, n))) ec.students.push({ id:uid(), nom, prenom, elo:100, mj:0, v:0, d:0, pf:0, pa:0, masteryElo:0, leaderWinStreak:0 }); return; }
+    if (es) { es.nom = nom; es.prenom = prenom; } else ec.students.push({ id:uid(), nom, prenom, elo:100, mj:0, v:0, d:0, pf:0, pa:0, masteryElo:0, leaderWinStreak:0 });
+    if (normName(x.old) !== normName(n)) { ren++;
+      /* le nom change partout : observations (joueur, observateur), fiche */
+      Object.values(nu.obs).forEach(o => { if (normName(o.j) === normName(x.old)) o.j = n; if (o.o && normName(o.o) === normName(x.old)) o.o = n; });
+      const C = ROOT.carnets[keyOf(c, x.old)]; if (C) { delete ROOT.carnets[keyOf(c, x.old)]; C.n = n; ROOT.carnets[keyOf(c, n)] = C; }
+      delete ROOT.noms[normName(x.old)]; }
+  });
+  nu.roster[c] = out.sort((a, b) => a.n.localeCompare(b.n, 'fr'));
+  ecrire(MOD.nuage.cle, nu); ecrire(MOD.elobad.cle, db); save(); staleMod('nuage', 'elobad', 'badsitu');
+  toast(`✓ Groupe « ${c} » : ${out.length} élèves${ren ? ` · ${ren} renommé${ren > 1 ? 's' : ''}` : ''}${add ? ` · ${add} ajouté${add > 1 ? 's' : ''}` : ''}${del ? ` · ${del} retiré${del > 1 ? 's' : ''}` : ''}`, 4000);
 }
 /* CSV : UTF-8 ou Windows-1252 (exports Pronote / Excel), séparateur ; , ou tabulation */
 async function lireCSV(f){
@@ -797,7 +847,7 @@ function viewProfHome(){
       ${T('📲', 'État du cycle', 'Envoyer aux tablettes par QR', 'data-action="go" data-view="pCycle"', 't-cycle')}</div>
     ${A.length ? `<div class="card ranger"><h3>⚠️ ${A.length} travail${A.length > 1 ? 'x' : ''} à ranger</h3><p class="muted">Le nom tapé ne correspond à aucun élève de tes groupes : touche le travail et choisis l'élève.</p>
       <div class="names">${A.map(C => `<button class="name-btn" data-action="ranger" data-c="${esc(C.c)}" data-n="${esc(C.n)}">« ${esc(C.n)} »<small>${esc(C.c || 'sans groupe')}${C.sits.length ? ' · ' + esc(C.sits[C.sits.length - 1].data.title || 'situation') : ''}</small></button>`).join('')}</div></div>` : ''}
-    <div class="card"><div class="card-h"><h2>📋 Fiches des élèves${c ? ` · ${esc(c)}` : ''}</h2>${aCorr ? `<span class="pill-todo">✎ ${aCorr} situation${aCorr > 1 ? 's' : ''} à corriger</span>` : ''}${grpChips()}</div>
+    <div class="card"><div class="card-h"><h2>📋 Fiches des élèves${c ? ` · ${esc(c)}` : ''}</h2>${c ? `<button class="btn keep-txt" data-action="editEleves" data-c="${esc(c)}">✎ Modifier la liste</button>` : ''}${aCorr ? `<span class="pill-todo">✎ ${aCorr} situation${aCorr > 1 ? 's' : ''} à corriger</span>` : ''}${grpChips()}</div>
       ${L.length ? `<div class="eleves">${L.map((n, i) => [n, lab[i]]).sort((a, b) => a[1].localeCompare(b[1], 'fr')).map(([n, l]) => fiche(n, l)).join('')}</div>`
         : '<p class="muted">Aucun élève : importe ton groupe (👥 Groupes ci-dessous).</p>'}</div>
     <div class="menu-grid wide5">
@@ -1072,6 +1122,7 @@ const ACT = {
   delCls: async el => { const c = el.dataset.c;
     if (!(await confirmBox('Supprimer le groupe', `Retirer la liste « ${esc(c)} » du nuage de points ? Les observations, fiches et le classement Elobad sont gardés.`, 'Supprimer', true))) return;
     const nu = readLS(MOD.nuage.cle) || {}; if (nu.roster) delete nu.roster[c]; ecrire(MOD.nuage.cle, nu); staleMod('nuage'); if (ROOT.groupe === c) setGroupe(null); render(); },
+  editEleves: el => elevesModal(el.dataset.c),
   syncCls: el => { const c = el.dataset.c, L = (NUAGE().roster[c] || []).map(x => { const n = typeof x === 'string' ? x : x.n, p = nomPrenom(n);
       return { n, nom:p.nom, prenom:p.prenom, s:x.s || '' }; });
     ecrireClasses({ [c]:L }); toast('✓ Liste envoyée à Elobad'); render(); },
