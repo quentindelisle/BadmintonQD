@@ -15,7 +15,7 @@ Même adresse = mêmes données sur la tablette : le carnet lit directement les 
 
 1. **Observer** : le nuage de points repère un manque (repères AFL1, besoins suggérés).
 2. **Mes besoins** : un ou plusieurs dans le panel (rangé par familles BadSitu) + « Autre », dont un **prioritaire** ★.
-3. **Ma situation** : écrite dans BadSitu (nom et besoin déjà remplis), jointe au carnet, puis **rendue sur Pronote en PDF** (ou par QR en classe).
+3. **Ma situation** : écrite dans BadSitu (nom et besoin déjà remplis), jointe au carnet, puis **rendue sur Pronote en PDF** (ou par QR en classe). Le PDF montre le terrain vu de dessus (dessiné par BadSitu) et contient toute la situation : « 📂 Ouvrir mon PDF » la fait revivre dans BadSitu, sur n'importe quelle tablette.
 4. **Retour du prof** : corrections (et version corrigée de la situation). La **note de pertinence** (5 niveaux, de très pertinent à peu pertinent) reste chez l'enseignant : jamais affichée ni envoyée à l'élève.
 5. **Je m'entraîne** : l'élève ouvre sa situation (corrigée) et coche chaque séance réalisée.
 6. **Mes progrès** : matchs Elobad + nouvelles observations ; tableau avant / après le choix du besoin (indicateur du besoin prioritaire en tête).

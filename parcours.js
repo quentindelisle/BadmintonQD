@@ -210,6 +210,7 @@ function viewRole(){
     <div class="home-grid two"><button class="home-btn prof" data-action="setRole" data-r="prof" aria-label="Tablette enseignant"><span class="ico">🧑‍🏫</span>Enseignant</button>
     <button class="home-btn saisie" data-action="setRole" data-r="eleve" aria-label="Tablette élève"><span class="ico">🧒</span>Élève</button></div></div>`;
 }
+const openPdfBtn = () => `<label class="btn keep-txt">📂 Ouvrir mon PDF<input type="file" accept=".pdf,application/pdf,.json,application/json" hidden data-action="importTravaux"></label>`;
 /* les 6 étapes du cycle, en frise */
 const ETAPES = [
   { ico:'🔍', nom:'Observer', mod:'nuage' }, { ico:'🧭', nom:'Mes besoins' }, { ico:'✏️', nom:'Ma situation', mod:'badsitu' },
@@ -229,7 +230,7 @@ function viewHomeEleve(){
       ${list.length ? `<div class="names">${list.map(n => { const C = carnet(c, n, false);
         return `<button class="name-btn ${C ? 'has' : ''}" data-action="openMe" data-c="${esc(c)}" data-n="${esc(n)}">${esc(n)}${C ? `<small>étape ${etape(C)}/6</small>` : ''}</button>`; }).join('')}</div>`
         : `<p class="muted">La liste de la classe vient du nuage de points (liste importée ou reçue avec le QR de la séance).</p>`}
-      <div class="btn-row"><button class="btn" data-action="addMe" data-c="${esc(c)}">➕ Je ne suis pas dans la liste</button></div></div>
+      <div class="btn-row"><button class="btn" data-action="addMe" data-c="${esc(c)}">➕ Je ne suis pas dans la liste</button>${openPdfBtn()}</div></div>
     ${!list.length && recent.length ? `<div class="card"><h3>Carnets de la tablette</h3><div class="names">${recent.map(C => `<button class="name-btn has" data-action="openMe" data-c="${esc(C.c)}" data-n="${esc(C.n)}">${esc(C.n)}<small>étape ${etape(C)}/6</small></button>`).join('')}</div></div>` : ''}
     <div class="card"><h3>Les outils du cycle</h3>${modBtns()}</div></div>`;
 }
@@ -292,7 +293,7 @@ function viewCarnet(C){
   const s6 = progres(C, O) + eloBlock(C);
   return `<div class="carnet">${frise(cur)}
     ${stepCard(1, cur, s1)}${stepCard(2, cur, s2)}${stepCard(3, cur, s3)}${stepCard(4, cur, s4 + s4b)}${stepCard(5, cur, s5)}${stepCard(6, cur, s6)}
-    <div class="btn-row center-row"><button class="btn keep-txt" data-action="go" data-view="home">👥 Changer d'élève</button></div></div>`;
+    <div class="btn-row center-row"><button class="btn keep-txt" data-action="go" data-view="home">👥 Changer d'élève</button>${openPdfBtn()}</div></div>`;
 }
 /* avant / après le choix du besoin prioritaire */
 /* avant / après le choix du besoin prioritaire : { na, nb, fb (frappes après), focus, rows:[[clé, avant, après]] } */
@@ -326,7 +327,8 @@ function eloBlock(C){
 }
 
 /* ---------------- Élève : envoi au prof / retour du prof ---------------- */
-const packCarnet = C => ({ c:C.c, n:C.n, bes:C.bes, autres:C.autres, prio:C.prio, ref:C.ref, refPrio:C.refPrio, sit:C.sit, real:C.real, u:C.u, d:new Date().toISOString() });
+const packCarnet = C => Object.assign({ c:C.c, n:C.n, bes:C.bes, autres:C.autres, prio:C.prio, ref:C.ref, refPrio:C.refPrio, sit:C.sit, real:C.real, u:C.u, d:new Date().toISOString() },
+  !isProf() && C.prof && C.prof.d ? { pr:{ corr:C.prof.corr || '', sitc:C.prof.sitc || null, d:C.prof.d } } : {});
 async function afterSend(){
   const C = curCarnet(), area = $('#qr-area'); if (!C || !area) return;
   const payload = await encodePacket({ t:'C', app:CFG.id, list:[packCarnet(C)] });
@@ -410,6 +412,16 @@ function afterRecup(){
   const l = $('#recup-list'); if (l) l.innerHTML = recupList();
   startScan($('#scan-area'), ['C'], async p => { const n = mergeCarnets(p); toast(`✓ ${n} carnet${n > 1 ? 's' : ''}`); const l = $('#recup-list'); if (l) l.innerHTML = recupList(); return 'continue'; });
 }
+/* élève : son PDF (ou fichier) recrée son carnet, avec le retour du prof s'il y était (jamais de note) */
+function mergeEleve(p){
+  let n = 0;
+  p.list.forEach(r => { const C = carnet(r.c, r.n);
+    if (!C.u || !r.u || r.u >= C.u || !C.sit) Object.assign(C, { bes:r.bes || [], autres:r.autres || [], prio:r.prio || null, ref:r.ref || null, refPrio:r.refPrio || r.prio || null, sit:r.sit || null, u:r.u || Date.now() });
+    C.real = [...new Set((C.real || []).concat(r.real || []))].sort();
+    if (r.pr && (!C.prof || !C.prof.d || r.pr.d > C.prof.d)) C.prof = { corr:r.pr.corr || '', sitc:r.pr.sitc || null, d:r.pr.d };
+    n++; });
+  save(); return n;
+}
 /* l'élève tape sa classe à la maison (« 2nde4 », « 2de 4 »…) : on le retrouve d'abord par son nom dans les listes */
 function carnetProf(c, n){
   const k = normName(n), simple = x => normName(x).replace(/[^a-z0-9]/g, '');
@@ -458,6 +470,35 @@ function exportCsv(){
    propriétés (mots-clés « NEPSBAD1: » + paquet Base45 compressé). L'enseignant importe les PDF
    téléchargés depuis Pronote : chaque situation retombe dans la fiche de l'élève. */
 const PDF_TAG = 'NEPSBAD1:';
+/* Vue de dessus de la situation, dessinée par BadSitu lui-même : BadSitu est chargé dans un cadre caché
+   avec la situation, on recopie son terrain (SVG) en image, puis on remet BadSitu exactement comme avant. */
+const SVG_PROPS = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity',
+  'font-size', 'font-weight', 'font-family', 'text-anchor', 'dominant-baseline', 'paint-order', 'display', 'visibility'];
+async function captureSituation(sit){
+  const key = MOD.badsitu.cle, avant = localStorage.getItem(key);
+  let st; try { st = JSON.parse(avant || 'null'); } catch(e){ st = null; }
+  st = st && Array.isArray(st.situations) ? st : { meta:{}, situations:[], ui:Object.assign({}, BS_UI) };
+  const tmp = Object.assign({}, st, { situations:[JSON.parse(JSON.stringify(sit))], currentSituationIndex:0,
+    ui:Object.assign({}, BS_UI, st.ui, { view:'plan', isPlayingShots:false, playIndex:-1, pendingShotStart:null, selectedAnnotation:null, flashLabels:[] }) });
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'position:fixed;left:-3000px;top:0;width:1400px;height:900px;border:0;visibility:hidden';
+  try {
+    localStorage.setItem(key, JSON.stringify(tmp));
+    await new Promise((ok, ko) => { fr.onload = ok; fr.onerror = ko; fr.src = MOD.badsitu.url + 'index.html?apercu=1'; document.body.appendChild(fr); setTimeout(ko, 8000); });
+    await new Promise(r => setTimeout(r, 700));
+    const svg = fr.contentDocument.getElementById('courtSvg'); if (!svg || !svg.childElementCount) throw new Error('terrain absent');
+    const W = fr.contentWindow, copy = svg.cloneNode(true), src = [svg, ...svg.querySelectorAll('*')], dst = [copy, ...copy.querySelectorAll('*')];
+    src.forEach((el, i) => { const cs = W.getComputedStyle(el); dst[i].setAttribute('style', SVG_PROPS.map(k => `${k}:${cs.getPropertyValue(k)}`).join(';')); });
+    copy.querySelectorAll('image').forEach(im => im.remove());
+    copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); copy.setAttribute('width', 1500); copy.setAttribute('height', 840);
+    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type:'image/svg+xml' }));
+    const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = url; });
+    const cv = document.createElement('canvas'); cv.width = 1500; cv.height = 840; const g = cv.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
+    return cv.toDataURL('image/jpeg', .88);
+  } catch(e) { console.warn('Capture du terrain impossible', e); return null; }
+  finally { fr.remove(); if (avant == null) localStorage.removeItem(key); else localStorage.setItem(key, avant); }
+}
 async function rendrePDF(C){
   if (!C || !C.sit) return;
   if (!window.jspdf) return toast('⚠️ Outil PDF absent : recharge l\'appli avec une connexion');
@@ -477,11 +518,15 @@ async function rendrePDF(C){
   doc.setDrawColor(31, 141, 107); doc.setLineWidth(.6); doc.line(M, y - 2, W - M, y - 2); y += 4;
   bloc('Titre de la situation', s.title || 'Situation sans titre', 13);
   bloc('Forme de travail', (FORMES[s.workKey] || s.workKey || '') + ((s.shots || []).length ? `  -  ${s.shots.length} frappes` : ''));
+  toast('📄 Préparation du PDF…', 4000);
+  const img = await captureSituation((P.sitc && !isProf()) ? P.sitc : s);
+  if (img) { const h = (W - 2 * M) * 840 / 1500; if (y + h > 282) { doc.addPage(); y = 20; }
+    doc.addImage(img, 'JPEG', M, y, W - 2 * M, h); doc.setDrawColor(200, 210, 224); doc.setLineWidth(.3); doc.rect(M, y, W - 2 * M, h); y += h + 7; }
   bloc('But', s.goal); bloc('Dispositif et consignes', s.deviceText); bloc('Critère de réussite', s.success);
   if (C.real.length) bloc('Séances réalisées', C.real.map(fdate).join(', '));
   if (P.corr) bloc('Corrections du professeur', P.corr);
   doc.setFontSize(9); doc.setTextColor(91, 100, 120);
-  doc.text(ascii('Fichier à rendre dans Pronote (Travail à faire). Le professeur l\'importe dans l\'appli Badminton : la situation complète (animation BadSitu) est dans ce PDF.'), M, 290, { maxWidth:W - 2 * M });
+  doc.setPage(1); doc.text(ascii('Fichier à rendre dans Pronote (Travail à faire). La situation complète est dans ce PDF : dans l\'appli Badminton, « Ouvrir mon PDF » la fait revivre dans BadSitu.'), M, 290, { maxWidth:W - 2 * M });
   const payload = await encodePacket({ t:'C', app:CFG.id, list:[packCarnet(C)] });
   doc.setProperties({ title:ascii(`Situation badminton - ${C.n}`), subject:'Badminton - carnet de l\'élève', author:ascii(C.n), creator:'Badminton (N\'EPS)', keywords:PDF_TAG + payload });
   const name = `situation-badminton-${normName(C.n).replace(/[^a-z0-9]+/g, '-')}.pdf`;
@@ -493,18 +538,20 @@ async function rendrePDF(C){
 }
 /* import côté prof : PDF rendus (un ou plusieurs) ou fichiers carnet .json */
 async function importTravaux(files){
-  let ok = 0, ko = [];
+  let ok = 0, ko = [], last = null;
   for (const f of files) {
     try {
       let p = null;
       if (/\.json$/i.test(f.name) || f.type.includes('json')) p = JSON.parse(await f.text());
       else { const txt = new TextDecoder('latin1').decode(await f.arrayBuffer()), i = txt.indexOf(PDF_TAG);
         if (i < 0) throw new Error('pas de carnet'); const m = txt.slice(i + PDF_TAG.length).match(/^[0-9A-Z $%*+\-.\/:]+/); p = await decodePacket(m[0]); }
-      ok += mergeCarnets(p) || 0; if (!(p && p.list)) throw new Error('fichier inconnu');
+      if (!(p && p.app === CFG.id && p.list)) throw new Error('fichier inconnu');
+      ok += isProf() ? mergeCarnets(p) || 0 : mergeEleve(p); last = p.list[0];
     } catch(e) { ko.push(f.name); }
   }
   toast(`✓ ${ok} situation${ok > 1 ? 's' : ''} importée${ok > 1 ? 's' : ''}${ko.length ? ` · ⚠️ ${ko.length} fichier${ko.length > 1 ? 's' : ''} non reconnu${ko.length > 1 ? 's' : ''}` : ''}`, 4000);
   if (ko.length) console.warn('Fichiers non reconnus :', ko);
+  if (!isProf() && last) { const C = ROOT.carnets[keyOf(last.c, last.n)]; if (C) return go('carnet', { key:keyOf(C.c, C.n), edit:false }); }
   render();
 }
 

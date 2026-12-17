@@ -2,7 +2,7 @@
    FICHIER GÉNÉRÉ par outils/synchro-modules.js : ne pas le modifier à la main.
    Réseau d'abord (toujours la dernière version en ligne), cache si hors connexion.
    La version du cache change toute seule dès qu'un fichier du site change. */
-const CACHE = 'badminton-qd-3232797970';
+const CACHE = 'badminton-qd-9a9500f74c';
 const BASE = new URL(self.__BADROOT || './', self.location);
 const FICHIERS = [
   ["activite.js",
@@ -52,6 +52,7 @@ const FICHIERS = [
   "nuage/manifest.webmanifest",
   "nuage/styles.css",
   "nuage/sw.js",
+  "parcours.css",
   "parcours.js",
   "retour.js",
   "styles.css",
