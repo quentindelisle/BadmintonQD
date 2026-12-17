@@ -81,7 +81,8 @@ const court1 = n => { const p = nomPrenom(n); return (capName(p.prenom) + (p.nom
 const NUAGE = () => Object.assign({ obs:{}, roster:{}, seance:null }, readLS(MOD.nuage.cle) || {});
 function obsOf(C){
   const k = normName(C.n);
-  return Object.values(NUAGE().obs).filter(o => o.sh && o.sh.length && normName(o.j) === k && (!C.c || !o.c || o.c === C.c))
+  const supp = new Set(ROOT.obsSupp || []);
+  return Object.values(NUAGE().obs).filter(o => o.sh && o.sh.length && !supp.has(o.id) && normName(o.j) === k && (!C.c || !o.c || o.c === C.c))
     .sort((a, b) => String(a.d).localeCompare(String(b.d)));
 }
 /* mêmes mesures que le nuage (terrain en coordonnées du nuage) */
@@ -146,7 +147,7 @@ function obsSVG(o){
     <g stroke="#fff" stroke-width="6">${ln(NET, 0, L, 0)}${ln(NET, W, L, W)}${ln(L, 0, L, W)}${ln(NET, SI, L, SI)}${ln(NET, SO, L, SO)}${ln(NET + SSL, 0, NET + SSL, W)}${ln(L - DLS, 0, L - DLS, W)}${ln(NET + SSL, W / 2, L, W / 2)}</g>
     <rect x="${NET - 7}" y="-30" width="14" height="${W + 60}" fill="#2B2B2B"/>${dots}</svg>`;
 }
-const obsFig = o => `<figure class="obs-fig">${obsSVG(o)}<figcaption><b>${fdate(o.d)}</b> · ${o.sh.length} frappes${o.sc ? ` · 🏆 ${o.sc[0]}-${o.sc[1]}` : ''}${o.adv ? ` contre ${esc(o.adv)}` : ''}${o.o ? `<br><span class="muted">👀 observé par ${esc(o.o)}</span>` : ''}</figcaption></figure>`;
+const obsFig = o => `<figure class="obs-fig"><button class="obs-del" data-action="delObs" data-id="${esc(o.id)}" aria-label="Supprimer cette observation" title="Supprimer cette observation">🗑</button>${obsSVG(o)}<figcaption><b>${fdate(o.d)}</b> · ${o.sh.length} frappes${o.sc ? ` · 🏆 ${o.sc[0]}-${o.sc[1]}` : ''}${o.adv ? ` contre ${esc(o.adv)}` : ''}${o.o ? `<br><span class="muted">👀 observé par ${esc(o.o)}</span>` : ''}</figcaption></figure>`;
 const obsLegende = `<div class="obs-leg"><span><i style="background:#2A6FDB"></i>défensif ↗</span><span><i style="background:#fff;border-color:#333"></i>à plat →</span><span><i style="background:#E1000F"></i>offensif ↘</span><span><i class="ring"></i>point gagnant</span><span><b style="color:#E1000F">✖</b> dehors</span><span><b style="color:#8A2BE2">✖</b> filet</span></div>`;
 
 /* ---------------- Module BadSitu : situation en cours, ouverture d'une situation ---------------- */
@@ -233,7 +234,7 @@ function setGroupe(g){ if (ROOT.groupe === g) return; ROOT.groupe = g || null; s
    Chaque module est chargé une fois dans un cadre (même adresse, mêmes données) et reste vivant :
    on passe de l'un à l'autre sans rien perdre. Quand le carnet change des données d'un module
    (liste de classe, situation à ouvrir), ce module est rechargé à son prochain affichage. */
-const TABS = [ { k:'carnet', ico:'🏠', nom:'Accueil' }, { k:'nuage', ico:'🔍', nom:'Nuage de points' }, { k:'badsitu', ico:'✏️', nom:'BadSitu' }, { k:'elobad', ico:'🏆', nom:'Elobad', prof:true } ];
+const TABS = [ { k:'carnet', ico:'🏠', nom:'Accueil' }, { k:'nuage', ico:'🔍', nom:'Nuage de points', prof:true }, { k:'badsitu', ico:'✏️', nom:'BadSitu', prof:true }, { k:'elobad', ico:'🏆', nom:'Elobad', prof:true } ];
 const TAB = { cur:'carnet', stale:{} };
 function renderTabs(){
   const el = $('#tabs'); if (!el) return;
@@ -387,7 +388,7 @@ function viewFiche(C){
     ${prof ? T('🔀', 'Rattacher à un autre élève', `data-action="ranger" data-c="${esc(C.c)}" data-n="${esc(C.n)}"`, 't-gris') : T('👥', 'Changer d\'élève', 'data-action="go" data-view="home"', 't-gris')}</div>`;
   const B = C.bes.filter(id => besoinTxt(C, id));
   const besC = `<section class="card f-bes"><h2>🧭 ${prof ? 'Ses' : 'Mes'} besoins</h2>
-    ${B.length ? B.map(id => `<div class="prio-box ${id === C.prio ? '' : 'second'}">${id === C.prio ? '★' : '☆'} <b>${esc(besoinTxt(C, id))}</b><small>${esc((FAM[besoinFam(C, id)] || { nom:'Autre' }).nom)}${id === C.prio && B.length > 1 ? ' · prioritaire' : ''}</small></div>`).join('')
+    ${B.length ? B.map(id => `<div class="prio-box ${id === C.prio ? '' : 'second'}">${prof || id === C.prio ? '' : `<button class="nb-star" data-action="prioNeed" data-id="${id}" title="Rendre prioritaire">☆</button>`}${id === C.prio ? '★' : prof ? '☆' : ''} <b>${esc(besoinTxt(C, id))}</b><small>${esc((FAM[besoinFam(C, id)] || { nom:'Autre' }).nom)}${id === C.prio && B.length > 1 ? ' · prioritaire' : ''}</small>${prof ? '' : `<button class="nb-x" data-action="dropNeed" data-id="${id}" aria-label="Retirer ce besoin" title="Retirer ce besoin">✕</button>`}</div>`).join('')
         + (C.ref ? `<p class="muted">Choisi${B.length > 1 ? 's' : ''} le ${fdate(C.ref)}</p>` : '')
       : `<p>${prof ? 'Pas encore de besoin choisi.' : 'Identifie un ou deux besoins à travailler.'}</p>`}
     ${sug.length ? `<p class="muted">Le nuage de points repère : ${sug.slice(0, 4).map(id => esc(besoinTxt(C, id))).join(' · ')}</p>` : ''}
@@ -432,26 +433,27 @@ function needsModal(C){
   let sel = C.bes.filter(id => besoinTxt(C, id)), prio = C.prio, autres = (C.autres || []).slice();
   const sug = suggestions(stats(obsOf(C).flatMap(o => o.sh)));
   const m = modal(`<h2>🧭 Mes besoins <small class="muted">un ou deux · touche l'étoile ☆ du prioritaire</small></h2><div id="nd-body"></div>
-    <div class="btn-row spread"><button class="btn ghost" data-x>Annuler</button><button class="btn primary keep-txt" data-ok>✓ Valider</button></div>`, { wide:true });
+    <div class="btn-row spread nd-foot"><button class="btn ghost" data-x>Annuler</button><button class="btn primary keep-txt" data-ok>✓ Valider</button></div>`, { wide:true });
   const chip = (id, txt) => `<button class="need-chip ${sel.includes(id) ? 'on' : ''} ${prio === id && sel.includes(id) ? 'prio' : ''} ${sug.includes(id) ? 'sug' : ''}" data-nd="${id}">
-      <span>${esc(txt)}</span>${sug.includes(id) ? '<em>repéré par le nuage</em>' : ''}${sel.includes(id) ? `<i data-star="${id}" title="Prioritaire">${prio === id ? '★' : '☆'}</i>` : ''}</button>`;
-  const draw = () => { m.querySelector('#nd-body').innerHTML = `<p class="nd-cnt">${sel.length} / ${MAXB} choisi${sel.length > 1 ? 's' : ''}</p>
+      <span>${esc(txt)}</span>${sug.includes(id) ? '<em>repéré par le nuage</em>' : ''}${sel.includes(id) ? `<i data-star="${id}" title="Prioritaire">${prio === id ? '★' : '☆'}</i><b class="nd-x" data-unsel="${id}" title="Retirer">✕</b>` : ''}</button>`;
+  const draw = () => { m.querySelector('#nd-body').innerHTML = `<p class="nd-cnt">${sel.length} / ${MAXB} choisi${sel.length > 1 ? 's' : ''}${sel.length >= MAXB ? ' · touche ✕ pour en retirer un et en choisir un autre' : ''}</p>
     ${Object.entries(FAM).map(([k, F]) => `<div class="fam-blk"><h3>${F.ico} ${esc(F.nom)}</h3><div class="need-list">${CFG.besoins.filter(b => b.fam === k).map(b => chip(b.id, b.txt)).join('')}</div></div>`).join('')}
     <div class="fam-blk"><h3>✍️ Autre</h3><div class="need-list">${autres.map(b => chip(b.id, b.txt)).join('')}</div>
       <div class="maison-row"><input id="nd-autre" placeholder="Écris ton besoin…" autocomplete="off"><button class="btn keep-txt" data-autre>➕ Autre</button></div></div>`; };
   const tg = id => { const i = sel.indexOf(id);
     if (i >= 0) { sel.splice(i, 1); if (prio === id) prio = sel[0] || null; }
-    else { if (sel.length >= MAXB) return toast(`${MAXB} besoins au plus : enlève-en un d'abord`); sel.push(id); if (!prio || !sel.includes(prio)) prio = id; }
+    else { if (sel.length >= MAXB) return toast(`${MAXB} besoins au plus : touche ✕ sur un besoin pour l'enlever`, 3500); sel.push(id); if (!prio || !sel.includes(prio)) prio = id; }
     draw(); };
   m.addEventListener('click', e => {
     const st = e.target.closest('[data-star]'); if (st) { prio = st.dataset.star; return draw(); }
+    const un = e.target.closest('[data-unsel]'); if (un) { const id = un.dataset.unsel; sel = sel.filter(x => x !== id); if (prio === id) prio = sel[0] || null; autres = autres.filter(a => a.id !== id); return draw(); }
     const c = e.target.closest('[data-nd]'); if (c) return tg(c.dataset.nd);
     if (e.target.closest('[data-autre]')) { const t = ($('#nd-autre').value || '').trim(); if (!t) return toast('Écris ton besoin');
       if (sel.length >= MAXB) return toast(`${MAXB} besoins au plus : enlève-en un d'abord`);
       const id = 'x' + rnd(4); autres.push({ id, txt:t }); tg(id); return; }
     if (e.target.closest('[data-x]')) return closeModal();
-    if (e.target.closest('[data-ok]')) { if (!sel.length) return toast('Choisis au moins un besoin');
-      C.bes = sel; C.autres = autres.filter(a => sel.includes(a.id)); C.prio = sel.includes(prio) ? prio : sel[0];
+    if (e.target.closest('[data-ok]')) {
+      C.bes = sel; C.autres = autres.filter(a => sel.includes(a.id)); C.prio = sel.includes(prio) ? prio : sel[0] || null;
       if (!C.ref || C.refPrio !== C.prio) { C.ref = new Date().toISOString(); C.refPrio = C.prio; }
       C.bu = C.u = Date.now(); save(); closeModal(); render(); toast('✓ Besoins enregistrés'); }
   });
@@ -473,7 +475,7 @@ function sitsDe(r){
 /* fusion d'un paquet dans une fiche ; cote 'prof' : garde corrections et notes du prof ; cote 'eleve' : reçoit les retours */
 function mergeInto(C, r, cote){
   migre(C);
-  if ((r.bu || r.u || 0) >= (C.bu || 0) && (r.bes || []).length) Object.assign(C, { bes:r.bes, autres:r.autres || [], prio:r.prio || null, ref:r.ref || null, refPrio:r.refPrio || r.prio || null, bu:r.bu || r.u || 0 });
+  if ((r.bu || r.u || 0) >= (C.bu || 0) && ((r.bes || []).length || r.bu)) Object.assign(C, { bes:r.bes, autres:r.autres || [], prio:r.prio || null, ref:r.ref || null, refPrio:r.refPrio || r.prio || null, bu:r.bu || r.u || 0 });
   sitsDe(r).forEach(x => {
     let S = sitOf(C, x.id);
     if (!S) { S = { id:x.id, data:x.data, d:x.d, u:x.u || 0, env:x.env || null, real:[], journal:{}, prof:{} }; C.sits.push(S); }
@@ -510,7 +512,8 @@ function recevoirEtat(p){
   (p.roster || []).forEach(([n, s, nom, prenom]) => { const e = L.find(y => normName(y.n) === normName(n)); if (e) { if (s) e.s = s; } else L.push({ n, s:s || '' });
     if (nom || prenom) ROOT.noms[normName(n)] = { nom:nom || '', prenom:prenom || '' }; });
   nu.roster[g] = L.sort((a, b) => a.n.localeCompare(b.n, 'fr'));
-  (p.obs || []).forEach(a => { const o = unpackObs(a), cur = nu.obs[o.id]; if (!cur || (o.u || 0) > (cur.u || 0)) nu.obs[o.id] = Object.assign(o, { s:cur ? cur.s || Date.now() : Date.now() }); });
+  ROOT.obsSupp = [...new Set((ROOT.obsSupp || []).concat(p.supp || []))]; ROOT.obsSupp.forEach(id => delete nu.obs[id]);
+  (p.obs || []).forEach(a => { const o = unpackObs(a), cur = nu.obs[o.id]; if (ROOT.obsSupp.includes(o.id)) return; if (!cur || (o.u || 0) > (cur.u || 0)) nu.obs[o.id] = Object.assign(o, { s:cur ? cur.s || Date.now() : Date.now() }); });
   nu.seance = Object.assign({}, nu.seance || {}, { c:g, at:Date.now() });
   localStorage.setItem(MOD.nuage.cle, JSON.stringify(nu));
   if (p.elo && p.elo.cls) {
@@ -708,7 +711,8 @@ function etatCycle(){
   return { t:'E', app:CFG.id, g, d:new Date().toISOString(),
     roster:R.map(x => { const p = nomPrenom(x.n, db); return [x.n, x.s || '', p.nom, p.prenom]; }),
     elo:ec ? { cls:ec, m:(db.matches || []).filter(m => m.classId === ec.id), aw:(db.masteryAwards || []).filter(a => a.classId === ec.id) } : null,
-    obs:avecObs ? Object.values(nu.obs || {}).filter(o => o.sh && o.sh.length && (o.c === g || noms.has(normName(o.j)))).map(packObs) : [],
+    supp:ROOT.obsSupp || [],
+    obs:avecObs ? Object.values(nu.obs || {}).filter(o => o.sh && o.sh.length && !(ROOT.obsSupp || []).includes(o.id) && (o.c === g || noms.has(normName(o.j)))).map(packObs) : [],
     carnets:Object.values(ROOT.carnets).filter(C => !C.aRanger && (C.c === g || noms.has(normName(C.n)))).map(packCarnet) };
 }
 function viewCycle(){
@@ -960,6 +964,14 @@ const ACT = {
   ranger: el => { const C = ROOT.carnets[keyOf(el.dataset.c, el.dataset.n)]; if (C) choisirEleve(C); },
   openCarnet: el => { const C = carnet(el.dataset.c, el.dataset.n); save(); go('carnet', { key:keyOf(C.c, C.n) }); },
   needs: () => needsModal(curCarnet()),
+  dropNeed: el => { const C = curCarnet(), id = el.dataset.id; C.bes = C.bes.filter(x => x !== id); C.autres = (C.autres || []).filter(a => a.id !== id);
+    if (C.prio === id) { C.prio = C.bes[0] || null; C.refPrio = C.prio; C.ref = C.prio ? new Date().toISOString() : null; }
+    C.bu = C.u = Date.now(); save(); render(); toast('Besoin retiré'); },
+  prioNeed: el => { const C = curCarnet(); C.prio = el.dataset.id; C.ref = new Date().toISOString(); C.refPrio = C.prio; C.bu = C.u = Date.now(); save(); render(); },
+  delObs: async el => { const id = el.dataset.id, nu = readLS(MOD.nuage.cle) || {}, o = (nu.obs || {})[id];
+    if (!(await confirmBox('🗑 Supprimer l\'observation', `Observation${o ? ` du ${fdate(o.d)} (${o.sh.length} frappes)` : ''} supprimée de la fiche et du nuage de points. ${isProf() ? 'Elle disparaîtra aussi des tablettes élèves avec 📲 l\'état du cycle.' : ''}`, 'Supprimer', true))) return;
+    if (nu.obs) delete nu.obs[id]; if (nu.panes) Object.keys(nu.panes).forEach(k => { if (nu.panes[k] === id) nu.panes[k] = null; });
+    localStorage.setItem(MOD.nuage.cle, JSON.stringify(nu)); ROOT.obsSupp = [...new Set((ROOT.obsSupp || []).concat(id))]; save(); staleMod('nuage'); render(); toast('🗑 Observation supprimée'); },
   /* nuage de points avec le nom de l'élève déjà rempli (pont.js) ; l'observateur choisit le sien */
   observer: () => { const C = curCarnet(); if (C) sessionStorage.setItem('bqd_joueur', JSON.stringify({ n:C.n, c:C.c, t:Date.now() })); showTab('nuage', true); },
   newSit: () => { const C = curCarnet(); openBadSitu(C, bsEmpty(), isProf() ? null : 'new'); },
