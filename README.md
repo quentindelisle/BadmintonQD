@@ -30,7 +30,7 @@ Une seule appli : les onglets en haut (📒 Carnet · 🔍 Nuage de points · �
 - **Retours** : 📲 Envoyer les retours (QR) : chaque tablette de la classe reçoit les carnets avec les corrections et le résumé des progrès, sans la note de pertinence.
 - 📄 Export tableur (besoins, situations, corrections, pertinence) et 💾 sauvegarde dans ⚙️ Réglages.
 
-Réglages (panel des besoins, niveaux de pertinence, couleurs) : `activite.js`. Code enseignant par défaut : 0000.
+Réglages (panel des besoins, niveaux de pertinence, couleurs) : `activite.js`. **Un seul code enseignant** (par défaut 0000, à changer dans ⚙️) : il remplace ceux du nuage de points et d'Elobad, qui s'ouvrent directement en mode prof quand l'appli est déverrouillée (`pont.js`).
 
 ## Mettre à jour les modules
 

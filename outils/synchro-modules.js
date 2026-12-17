@@ -29,7 +29,10 @@ for (const M of MODULES) {
     console.log(`✓ ${M.dir} ← ${M.repo}`);
   }
   const idx = path.join(dest, 'index.html'); let h = fs.readFileSync(idx, 'utf8');
-  if (!h.includes('../retour.js')) { h = h.replace(/<\/body>/i, '<script src="../retour.js"></script>\n</body>'); fs.writeFileSync(idx, h); }
+  if (!h.includes('../retour.js')) h = h.replace(/<\/body>/i, '<script src="../retour.js"></script>\n</body>');
+  /* pont : un seul code enseignant (nuage, Elobad) ; chargé après le code du module */
+  if (M.dir !== 'badsitu' && !h.includes('../pont.js')) h = h.replace(/<\/body>/i, '<script src="../pont.js"></script>\n</body>');
+  fs.writeFileSync(idx, h);
   fs.writeFileSync(path.join(dest, M.sw), SW_MODULE);
 }
 
@@ -39,5 +42,5 @@ const files = [], hash = crypto.createHash('sha1');
 (function walk(d){ for (const f of fs.readdirSync(path.join(ROOT, d)).sort()) { const r = d ? d + '/' + f : f, abs = path.join(ROOT, r);
   if (EXCL.test(r) || f.startsWith('.')) continue; if (fs.statSync(abs).isDirectory()) walk(r); else { files.push(r); hash.update(r).update(fs.readFileSync(abs)); } } })('');
 const tpl = fs.readFileSync(path.join(ROOT, 'outils', 'sw-commun.modele.js'), 'utf8');
-fs.writeFileSync(path.join(ROOT, 'sw-commun.js'), tpl.replace('__VERSION__', hash.digest('hex').slice(0, 10)).replace('__FICHIERS__', JSON.stringify(files, null, 0).replace(/","/g, '",\n  "')));
+fs.writeFileSync(path.join(ROOT, 'sw-commun.js'), tpl.replace('__VERSION__', hash.digest('hex').slice(0, 10)).replace('__FICHIERS__', files.map(f => JSON.stringify(f)).join(',\n  ')));
 console.log(`✓ sw-commun.js : ${files.length} fichiers gardés hors ligne`);

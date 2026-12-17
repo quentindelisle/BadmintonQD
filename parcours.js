@@ -558,7 +558,7 @@ function mergeCarnets(p){
 function viewReglages(){
   return `<div class="card"><h2>💾 Sauvegarde</h2><p>Les carnets, corrections et notes de pertinence restent sur cette tablette : sauvegarde-les régulièrement.</p>
       <div class="btn-row"><button class="btn primary keep-txt" data-action="backup">💾 Sauvegarder</button><label class="btn keep-txt">📂 Restaurer<input type="file" accept=".json,application/json" hidden data-action="restore"></label></div></div>
-    <div class="card"><h2>🔒 Code enseignant</h2><div class="btn-row"><button class="btn keep-txt" data-action="setPin">✎ Changer le code</button></div></div>
+    <div class="card"><h2>🔒 Code enseignant</h2><p>Un seul code pour toute l'appli : il sert aussi au nuage de points et à l'administration d'Elobad, qui s'ouvrent directement en mode prof quand l'appli est déverrouillée.</p><div class="btn-row"><button class="btn keep-txt" data-action="setPin">✎ Changer le code</button></div></div>
     <div class="card"><h2>🗑 Carnets</h2><div class="btn-row"><button class="btn red keep-txt" data-action="wipe">🗑 Effacer tous les carnets de la tablette</button></div></div>`;
 }
 function backupReminder(){
@@ -674,8 +674,8 @@ const ACT = {
   syncCls: el => { const c = el.dataset.c, L = (NUAGE().roster[c] || []).map(x => { const n = typeof x === 'string' ? x : x.n, w = n.split(' ');
       return { n, nom:w[0], prenom:w.slice(1).join(' '), s:x.s || '' }; });
     ecrireClasses({ [c]:L }); toast('✓ Liste envoyée à Elobad'); render(); },
-  setRole: el => { if (el.dataset.r === 'prof') pinPad(() => { ROOT.role = 'prof'; UI.unlocked = true; sessionStorage.setItem(ROOT_KEY + '_prof', '1'); save(); go('home'); }); else { ROOT.role = 'eleve'; save(); go('home'); } },
-  swRole: () => { if (isProf()) { UI.unlocked = false; sessionStorage.removeItem(ROOT_KEY + '_prof'); ROOT.role = 'eleve'; save(); go('home'); } else pinPad(() => { ROOT.role = 'prof'; UI.unlocked = true; sessionStorage.setItem(ROOT_KEY + '_prof', '1'); save(); go('home'); }); },
+  setRole: el => { if (el.dataset.r === 'prof') pinPad(() => { ROOT.role = 'prof'; UI.unlocked = true; sessionStorage.setItem(ROOT_KEY + '_prof', '1'); save(); staleMod('nuage', 'elobad'); go('home'); }); else { ROOT.role = 'eleve'; save(); go('home'); } },
+  swRole: () => { if (isProf()) { UI.unlocked = false; sessionStorage.removeItem(ROOT_KEY + '_prof'); ROOT.role = 'eleve'; save(); staleMod('nuage', 'elobad'); go('home'); } else pinPad(() => { ROOT.role = 'prof'; UI.unlocked = true; sessionStorage.setItem(ROOT_KEY + '_prof', '1'); save(); staleMod('nuage', 'elobad'); go('home'); }); },
   pickCls: el => go('home', { cls:el.dataset.c }),
   openMe: el => { const C = carnet(el.dataset.c, el.dataset.n); save(); go('carnet', { key:keyOf(C.c, C.n), edit:false }); },
   addMe: async el => { const n = await textBox('Ton nom et ton prénom', ''); if (!n) return;
@@ -707,7 +707,7 @@ const ACT = {
   saveRetour: () => { const C = curCarnet(); keepCorr(C); C.prof = Object.assign({}, C.prof, { d:new Date().toISOString() }); delete C.prof.nouv; save(); render(); toast('✓ Retour enregistré'); },
   exportCsv: () => exportCsv(),
   backup: async () => { await downloadJSON(await encodeBackup(ROOT), `sauvegarde-badminton-cycle-${new Date().toISOString().slice(0, 10)}.json`); ROOT.lastBackup = Date.now(); save(); render(); },
-  setPin: async () => { const p = await textBox('Nouveau code (4 chiffres)', ''); if (!/^\d{4}$/.test(p || '')) return p && toast('4 chiffres'); ROOT.pin = p; save(); toast('✓ Code changé'); },
+  setPin: async () => { const p = await textBox('Nouveau code (4 chiffres)', ''); if (!/^\d{4}$/.test(p || '')) return p && toast('4 chiffres'); ROOT.pin = p; save(); staleMod('nuage', 'elobad'); toast('✓ Code changé pour toute l\'appli'); },
   wipe: async () => { if (await confirmBox('Effacer les carnets', 'Tous les carnets, corrections et notes de cette tablette seront effacés. As-tu fait une sauvegarde ?', 'Effacer', true)) { ROOT.carnets = {}; save(); go('home'); } },
 };
 const keepCorr = C => { const t = $('#corr'); if (t) C.prof = Object.assign({}, C.prof, { corr:t.value.trim() }); };

@@ -1,0 +1,31 @@
+/* Badminton · pont entre l'appli et ses modules (ajouté par outils/synchro-modules.js dans nuage/ et elobad/).
+   Un seul code enseignant : celui de l'appli Badminton.
+   · le code de chaque module est aligné sur celui de l'appli ;
+   · quand l'appli est déverrouillée en mode prof, le nuage de points et l'administration d'Elobad
+     s'ouvrent directement en mode prof, sans redemander de code. */
+(function(){
+  /* après le démarrage du module (ses propres écouteurs DOMContentLoaded passent avant) */
+  var run = function(){
+  var HUB = 'neps_app_badminton-cycle-r4m8';
+  var hub = {}; try { hub = JSON.parse(localStorage.getItem(HUB) || '{}') || {}; } catch(e){}
+  var pin = String(hub.pin || '0000');
+  var prof = hub.role === 'prof' && sessionStorage.getItem(HUB + '_prof') === '1';
+  var dir = location.pathname.replace(/\/[^\/]*$/, '').split('/').pop();
+  try {
+    if (dir === 'nuage' && typeof ROOT !== 'undefined') {
+      var chg = ROOT.pin !== pin; ROOT.pin = pin;
+      if (prof && !(ROOT.role === 'prof' && UI.unlocked)) { ROOT.role = 'prof'; UI.unlocked = true; chg = true; }
+      if (chg) { save(); render(); }
+    }
+    if (dir === 'elobad' && typeof DB !== 'undefined') {
+      if (DB.adminPassword !== pin) { DB.adminPassword = pin; saveDB(); }
+      if (typeof renderAdmin === 'function') {
+        var r = renderAdmin;
+        renderAdmin = function(){ if (prof) STATE.adminUnlocked = true; return r.apply(this, arguments); };
+        if (prof && STATE.view === 'admin') renderAdmin();
+      }
+    }
+  } catch(e){ console.warn('Badminton : pont avec le module impossible', e); }
+  };
+  if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', run); else run();
+})();

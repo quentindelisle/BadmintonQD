@@ -2,10 +2,10 @@
    FICHIER GÉNÉRÉ par outils/synchro-modules.js : ne pas le modifier à la main.
    Réseau d'abord (toujours la dernière version en ligne), cache si hors connexion.
    La version du cache change toute seule dès qu'un fichier du site change. */
-const CACHE = 'badminton-qd-acc3d97ea2';
+const CACHE = 'badminton-qd-fdeede64d8';
 const BASE = new URL(self.__BADROOT || './', self.location);
 const FICHIERS = [
-  ["activite.js",
+  "activite.js",
   "badsitu/icon-192.png",
   "badsitu/icon-512.png",
   "badsitu/index.html",
@@ -54,9 +54,10 @@ const FICHIERS = [
   "nuage/sw.js",
   "parcours.css",
   "parcours.js",
+  "pont.js",
   "retour.js",
   "styles.css",
-  "sw.js"]
+  "sw.js"
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all([new URL('./', BASE).href].concat(FICHIERS.map(f => new URL(f, BASE).href))
