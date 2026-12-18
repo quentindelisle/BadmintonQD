@@ -39,6 +39,7 @@ const VAR_LOSS_BRACKETS = [
 const MASTERY_CATALOG = [
   // --- Général ---
   {id:'mst_arbitrage',     sport:'general',        name:'Maîtrise Arbitrage',            description:"L'élève arbitre un match complet",                                   elo:2, scope:'arbitre',  active:true},
+  {id:'mst_observateur',   sport:'general',        name:'Maîtrise Observateur',          description:"L'élève observe un match complet au nuage de points (observation terminée)", elo:2, scope:'observateur', active:true},
   // --- Badminton ---
   {id:'mst_bad_vnt',       sport:'badminton',      name:'VNT',                           description:'3 volants non touchés par l’adversaire (ace)',                       elo:2, scope:'joueurs', active:true},
   {id:'mst_bad_smash',     sport:'badminton',      name:'Smash',                         description:'3 smashs qui marquent le point',                                     elo:2, scope:'joueurs', active:true},
@@ -502,9 +503,9 @@ function openProfile(studentId){
     <div class="stat-box"><div class="v">${s.v}</div><div class="l">Victoires</div></div>
     <div class="stat-box"><div class="v">${s.d}</div><div class="l">Défaites</div></div>
     <div class="stat-box"><div class="v">${pct}%</div><div class="l">% Victoires</div></div>`;
-  // 5 derniers matchs
+  // tous ses matchs, du plus récent au plus ancien, avec la date
   const studentMatches = DB.matches.filter(m=> m.classId===cls.id && (m.playerAId===s.id || m.playerBId===s.id))
-    .sort((a,b)=> b.date-a.date).slice(0,5);
+    .sort((a,b)=> b.date-a.date);
   const lastMatchesBody = studentMatches.length ? studentMatches.map(m=>{
     const won = m.winnerId===s.id;
     const oppId = m.playerAId===s.id ? m.playerBId : m.playerAId;
@@ -513,7 +514,9 @@ function openProfile(studentId){
       ? m.sets.map(st=> (m.playerAId===s.id ? st[0]+'-'+st[1] : st[1]+'-'+st[0])).join(', ')
       : (m.playerAId===s.id ? m.ptsA+'-'+m.ptsB : m.ptsB+'-'+m.ptsA);
     const bonus = won ? m.eloDeltaWinner : m.eloDeltaLoser;
+    const dateTxt = new Date(m.date).toLocaleDateString('fr-FR', {day:'2-digit', month:'2-digit', year:'2-digit'});
     return `<div class="last-match-row ${won?'win':'lose'}">
+      <span class="lmr-date">${dateTxt}</span>
       <span class="lmr-opp">${escapeHtml(opp?displayName(opp):'?')}</span>
       <span class="lmr-result">${won?'✔ Victoire':'✘ Défaite'}</span>
       <span class="lmr-score">${escapeHtml(scoreTxt)}</span>
@@ -521,7 +524,7 @@ function openProfile(studentId){
     </div>`;
   }).join('') : '<p class="empty-note">Aucun match joué.</p>';
   document.getElementById('profileLastMatches').innerHTML =
-    `<div class="profile-section-title">5 derniers matchs</div>${lastMatchesBody}`;
+    `<div class="profile-section-title">Tous ses matchs${studentMatches.length ? ' ('+studentMatches.length+')' : ''}</div>${lastMatchesBody}`;
 
   // Maîtrises validées — pour chaque maîtrise, le nombre exact de fois où elle a été validée
   const studentAwards = DB.masteryAwards.filter(a=> a.classId===cls.id && a.studentId===s.id);
@@ -649,7 +652,7 @@ function renderMatch(){
   // (l'arbitre est choisi ici même, via la maîtrise "Arbitrage", plutôt que dans un champ séparé)
   const referee = m.refereeId ? cls.students.find(x=>x.id===m.refereeId) : null;
   const potentialReferees = cls.students.filter(st=> st.id!==m.playerAId && st.id!==m.playerBId);
-  const masteries = (cls.settings.masteries || []).filter(mst=> mst.active && (mst.sport==='general' || mst.sport===p.sport));
+  const masteries = (cls.settings.masteries || []).filter(mst=> mst.active && mst.scope!=='observateur' && (mst.sport==='general' || mst.sport===p.sport));
   document.getElementById('matchMasteriesPanel').innerHTML = masteries.length ? masteries.map(mst=>{
     if(mst.scope==='arbitre'){
       const refPicker = `<select class="input input-compact" style="width:auto;min-width:170px;flex:0 0 auto;" data-referee-picker>
@@ -1115,10 +1118,11 @@ function lastMatchForStudent(cls, studentId){
 function scopeTag(scope){
   if(scope==='arbitre') return '<span class="mab-tag">👤 arbitre uniquement</span>';
   if(scope==='joueurs') return '<span class="mab-tag mab-tag-joueurs">🏸 joueurs uniquement</span>';
+  if(scope==='observateur') return '<span class="mab-tag">👀 observateur (nuage de points)</span>';
   return '';
 }
 function scopeLabel(scope){
-  return scope==='arbitre' ? 'Arbitre uniquement' : scope==='joueurs' ? 'Joueurs uniquement' : 'Tous (joueurs + arbitre)';
+  return scope==='arbitre' ? 'Arbitre uniquement' : scope==='joueurs' ? 'Joueurs uniquement' : scope==='observateur' ? 'Observateur (nuage de points)' : 'Tous (joueurs + arbitre)';
 }
 function rankBadgeHtml(rank){
   if(rank===1) return '🥇';
@@ -1131,7 +1135,7 @@ function renderMasteryTop3(cls){
   const top = [...cls.students].filter(s=> s.masteryElo>0).sort((a,b)=> b.masteryElo-a.masteryElo).slice(0,3);
   if(!top.length){ row.innerHTML=''; return; }
   const medals = ['🥇','🥈','🥉'];
-  row.innerHTML = `<div class="mastery-top3-title">🏅 Top 3 Maîtrises — le plus d’ELO gagné hors match</div>
+  row.innerHTML = `<div class="mastery-top3-title">🏅 Top 3 Maîtrises</div>
     <div class="mastery-top3-cards">${top.map((s,i)=>`
       <div class="mastery-top3-card">
         <span class="mt3-medal">${medals[i]}</span>

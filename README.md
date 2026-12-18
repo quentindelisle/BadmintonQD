@@ -28,6 +28,9 @@ L'élève touche son prénom (« Prénom I. ») dans la liste du groupe et ouvre
 
 - **🏆 Elobad** (lancer le tournoi), **✏️ BadSitu** (voir une situation d'élève, en projeter une au tableau), **🔍 Nuage de points**.
 - **📋 Fiches des élèves** du groupe actif : besoin prioritaire, observations, situations à corriger, ELO. Dans la fiche : corrections, version corrigée, **note de pertinence** (5 niveaux, jamais affichée ni envoyée à l'élève) pour chaque situation.
+- **Observations du nuage** : en touchant un dessin, l'enseignant peut **👤 changer l'élève** (observation mal attribuée) et **👀 changer l'observateur**. Dans le nuage, « 📥 Recevoir les QR Nuages » récupère les observations des tablettes (la séance vient de l'appli : pas de « Envoyer la séance »).
+- **Maîtrise Observateur** (Elobad, +2 ELO comme l'arbitrage) : donnée automatiquement à l'observateur pour chaque observation terminée (🏁). Si l'observation est supprimée ou l'observateur changé, la maîtrise suit.
+- Les modules s'ouvrent depuis les tuiles de l'accueil (le bandeau bleu ne garde que 🏠 Accueil et le groupe actif).
 - **📲 État du cycle** (QR qui défilent) : le groupe, les observations, la classe Elobad et ses matchs, les fiches avec les retours du prof (sans la note). Sur chaque tablette élève : « 📷 Recevoir l'état du cycle ».
 
 ## Où vivent les données (sans connexion, plusieurs tablettes)

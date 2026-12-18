@@ -24,6 +24,21 @@
       /* un seul import de groupe, dans l'appli : le bouton d'import du nuage est retiré */
       css('.imp-btn{display:none!important}');
       if (typeof ACT !== 'undefined') ACT.importRoster = function(inp){ inp.value = ''; toast(MSG, 4000); };
+      /* mode prof dans l'appli : la séance vient de l'appli (pas de « Envoyer la séance ») ;
+         « Récupérer » devient « Recevoir les QR Nuages » (demande de Quentin) */
+      css('.menu-btn[data-view="pSeance"]{display:none!important}.home-l .menu-grid.wide5{grid-template-columns:repeat(4,1fr)}');
+      var REC = 'Recevoir les QR Nuages';
+      if (typeof NAV_PROF !== 'undefined' && !NAV_PROF.__bqd) {
+        for (var i = NAV_PROF.length - 1; i >= 0; i--) { if (NAV_PROF[i][0] === 'pSeance') NAV_PROF.splice(i, 1); else if (NAV_PROF[i][0] === 'pRecup') NAV_PROF[i][2] = REC; }
+        NAV_PROF.__bqd = true; }
+      if (typeof viewProfHome === 'function' && !viewProfHome.__bqd) {
+        var vph = viewProfHome;
+        viewProfHome = function(){ return vph.apply(this, arguments).replace('<span class="ico">📥</span>Récupérer</button>', '<span class="ico">📥</span>' + REC + '</button>'); };
+        viewProfHome.__bqd = true; }
+      if (typeof setTop === 'function' && !setTop.__bqd) {
+        var st0 = setTop;
+        setTop = function(t){ var a = [].slice.call(arguments); if (t === '📥 Récupérer les saisies') a[0] = '📥 ' + REC; return st0.apply(this, a); };
+        setTop.__bqd = true; }
       /* le groupe actif de l'appli est celui de la séance */
       if (groupe && (!ROOT.seance || ROOT.seance.c !== groupe)) { ROOT.seance = Object.assign({}, ROOT.seance || {}, { c:groupe, at:Date.now() }); save(); render(); }
       var chg = ROOT.pin !== pin; ROOT.pin = pin;

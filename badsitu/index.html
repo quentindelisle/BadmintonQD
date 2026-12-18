@@ -977,16 +977,34 @@
   }
 
   /* ── ROUTINE : les frappes fixées se répètent à l'infini ; on repart toujours de la trajectoire précédente.
-     Le service ne compte que pour le 1er geste : au tour suivant, on garde la zone visée et on choisit un vrai coup. ── */
+     Le service n'est joué qu'une fois : dès que la routine a été faite une fois, il est remplacé par une frappe
+     vers la même zone visée (même profondeur) : service court → amorti (ou contre-amorti près du filet),
+     service long → dégagé (ou lob depuis l'avant). Règle de Quentin, valable quelle que soit la dernière frappe.
+     Nombre impair de frappes : c'est l'autre joueur qui reprend la routine, elle est jouée en miroir
+     (mêmes coups, mêmes profondeurs, de l'autre côté), puis à l'endroit, et ainsi de suite. ── */
   function routineCycle(list) {
     const n = list.length; if (n < 2) return [];
-    const last = zoneById[list[n-1].endZoneId], e0 = zoneById[list[0].endZoneId];
-    if (!last || !e0) return [];
-    const k = last.side === e0.side ? 1 : 0;              // le dernier receveur frappe vers la zone visée suivante
-    const head = list[k], end = zoneById[head.endZoneId];
-    if (!end || end.side === last.side) return [];
-    const type = head.type === 'service' ? feedShot(last, end) : head.type;
-    return [{ type, startZoneId: last.id, endZoneId: head.endZoneId }, ...list.slice(k + 1)];
+    const zs = list.map(sh => [zoneById[sh.startZoneId], zoneById[sh.endZoneId]]);
+    if (zs.some(([a, b]) => !a || !b)) return [];
+    const tour = (fromZone, miroir) => {                 // un tour complet, à partir de l'arrivée de la frappe précédente
+      const M = z => miroir ? (mirrorZone(z) || z) : z;
+      const e0 = M(zs[0][1]);
+      if (!e0 || e0.side === fromZone.side) return null;
+      const out = [{ type: list[0].type === 'service' ? feedShot(fromZone, e0) : list[0].type, startZoneId: fromZone.id, endZoneId: e0.id, routineSub: list[0].type === 'service' }];
+      for (let i = 1; i < n; i++) { const st = M(zs[i][0]), en = M(zs[i][1]); if (!st || !en) return null;
+        out.push({ type: list[i].type, startZoneId: st.id, endZoneId: en.id }); }
+      return out;
+    };
+    const last = zs[n-1][1];
+    if (last.side !== zs[0][1].side) return tour(last, false) || [];          // nombre pair : le même joueur reprend
+    const a = tour(last, true); if (!a) return [];                               // nombre impair : miroir puis à l'endroit
+    const b = tour(zoneById[a[a.length - 1].endZoneId], false);
+    return b ? a.concat(b) : a;
+  }
+  /* la frappe qui remplace le service à partir du 2e tour (texte des consignes) */
+  function routineSubType(list) {
+    if (!list.length || list[0].type !== 'service') return null;
+    const c = routineCycle(list); return c.length ? c[0].type : null;
   }
 
   const inRegion = (r, z) => z.cx >= r.x0 && z.cx <= r.x1 && z.cy >= r.y0 && z.cy <= r.y1;
@@ -2819,7 +2837,7 @@
     }
     if (s.workKey === 'routine') {
       if (!s.shots.length) return 'Choisis un coup puis touche la zone de départ et la zone d\'arrivée. Les frappes suivantes partent de l\'arrivée précédente.';
-      return `<b>Enchaînement répété sans fin :</b><ul>${s.shots.map((sh, i) => `<li>${i + 1}. ${esc(shots[sh.type]?.label || '')}</li>`).join('')}</ul>Le service ne compte que pour le premier geste.`;
+      return `<b>Enchaînement répété sans fin :</b><ul>${s.shots.map((sh, i) => `<li>${i + 1}. ${esc(shots[sh.type]?.label || '')}</li>`).join('')}</ul>${(() => { const t = routineSubType(s.shots); return t ? `Le service n'est joué qu'au début : ensuite, il est remplacé par <b>${esc(shots[t]?.label || t)}</b> vers la même zone (même profondeur que le service).` : 'Le service ne compte que pour le premier geste.'; })()}`;
     }
     if (s.workKey === 'libre') {
       const nz = s.zoneAnnotations.length;

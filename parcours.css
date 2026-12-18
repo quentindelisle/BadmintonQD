@@ -132,7 +132,7 @@ body.in-module #topbar,body.in-module main,body.in-module #signature,body.in-mod
 .card.ranger{border:3px solid #F07E26!important;background:#FFF4E5}
 
 /* ---------- v2.0 : écran entier (95 % de la largeur et de la hauteur), fiches ---------- */
-main{width:95vw;max-width:none;margin:0 auto;padding:12px 0 40px;min-height:calc(95vh - 120px)}
+main{width:calc(100vw - 16px);max-width:none;margin:0 auto;padding:12px 0 40px;min-height:calc(95vh - 120px)}
 .wide,.fiche{width:100%;display:flex;flex-direction:column;gap:14px}
 .wide>.card,.fiche .card{margin:0;width:100%}
 .card-h{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-bottom:10px}
@@ -227,3 +227,5 @@ body.in-module #frames{isolation:isolate}
 .ed-b{display:flex;gap:6px}
 .sx-b{width:44px;height:44px;border-radius:50%;border:2px solid #CBD3E1;background:#fff;font-weight:900}
 .sx-b.on.F{background:#C7357F;border-color:#C7357F;color:#fff}.sx-b.on.G{background:#2A6FDB;border-color:#2A6FDB;color:#fff}
+.obs-pop .op-st{max-height:calc(94vh - 60px);overflow-y:auto}
+.op-act{flex-wrap:wrap;gap:8px}.op-act .btn{padding:10px 14px;font-size:15px}

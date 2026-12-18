@@ -296,12 +296,14 @@ label.field-label{font-size:11.5px; font-weight:700; color:var(--ink-soft); text
 .profile-block{margin-bottom:16px;}
 .profile-section-title{font-size:12px; font-weight:800; color:var(--ink-soft); text-transform:uppercase; letter-spacing:.4px; margin-bottom:8px;}
 .last-match-row{
-  display:grid; grid-template-columns:1fr auto auto auto; gap:10px; align-items:center;
+  display:grid; grid-template-columns:auto 1fr auto auto auto; gap:10px; align-items:center;
   padding:8px 10px; border-radius:10px; background:var(--navy-1); border:1px solid var(--line); border-left:3px solid var(--line);
   margin-bottom:6px; font-size:12px;
 }
 .last-match-row.win{border-left-color:var(--lime);}
 .last-match-row.lose{border-left-color:var(--danger);}
+.lmr-date{color:var(--ink-soft); font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap;}
+#profileLastMatches{max-height:46vh; overflow-y:auto;}
 .lmr-opp{font-weight:700; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 .lmr-result{font-weight:700; font-size:11px;}
 .last-match-row.win .lmr-result{color:var(--lime);}

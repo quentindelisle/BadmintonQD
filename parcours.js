@@ -204,7 +204,7 @@ const obsFig = o => `<figure class="obs-fig" data-action="openObs" data-id="${es
 /* pop-up d'une observation : terrain en grand + statistiques de CE match */
 function obsModal(o){
   const st = stats(o.sh), n = st.n || 1, row = (l, v) => `<tr><td>${l}</td><td><b>${v}</b></td></tr>`;
-  modal(`<div class="obs-pop"><div class="op-svg">${obsSVG(o, true)}${obsLegende}</div><div class="op-st">
+  const m = modal(`<div class="obs-pop"><div class="op-svg">${obsSVG(o, true)}${obsLegende}</div><div class="op-st">
     <h2>🔍 Match du ${fdate(o.d)}</h2>
     <p class="muted">${esc(o.j)}${o.adv ? ` contre ${esc(o.adv)}` : ''}${o.sc ? ` · 🏆 ${o.sc[0]}-${o.sc[1]}` : ''}${o.o ? `<br>👀 observé par ${esc(o.o)}` : ''}</p>
     <div class="op-esp"><b>${st.esp} %</b><span>📐 espace de jeu valorisé<br><small>${st.zones} zone${st.zones > 1 ? 's' : ''} comptée${st.zones > 1 ? 's' : ''} (3 volants proches, point gagnant = 2)${st.zones && st.zones < 3 ? ' · il faut 3 zones pour un triangle' : ''}${st.isol ? ` · ${st.isol} volant${st.isol > 1 ? 's' : ''} isolé${st.isol > 1 ? 's' : ''} non compté${st.isol > 1 ? 's' : ''}` : ''}</small></span></div>
@@ -213,7 +213,58 @@ function obsModal(o){
       ${row('⭐ Points gagnants', st.win)}${row('✖ Fautes directes', `${st.out + st.net} (${pct(st.out + st.net, n)} %)`)}${row('&nbsp;&nbsp;dehors / filet', `${st.out} / ${st.net}`)}
       ${row('Volants à l\'avant / milieu / fond', st.dep.map(v => pct(v, st.nin) + ' %').join(' · '))}${row('Volants à gauche / centre / droite', st.wid.map(v => pct(v, st.nin) + ' %').join(' · '))}
     </tbody></table>
-    <div class="btn-row"><button class="btn primary" data-x>Fermer</button></div></div></div>`, { wide:true }).querySelector('[data-x]').onclick = closeModal;
+    <div class="btn-row op-act">${isProf() ? `<button class="btn keep-txt" data-chg="j" title="Attribuer l'observation à un autre élève">👤 Changer l'élève</button><button class="btn keep-txt" data-chg="o">👀 Changer l'observateur</button>` : ''}<button class="btn primary" data-x>Fermer</button></div></div></div>`, { wide:true });
+  m.querySelector('[data-x]').onclick = closeModal;
+  m.querySelectorAll('[data-chg]').forEach(b => b.onclick = () => changerNomObs(o, b.dataset.chg));
+}
+/* prof : corriger une erreur de saisie dans le nuage (mauvais joueur, mauvais observateur) */
+function changerNomObs(o, champ){
+  const joueur = champ === 'j', actuel = o[champ] || '', L = tousEleves().filter(e => normName(e.n) !== normName(actuel));
+  const g = o.c || groupeActif(), tri = L.sort((a, b) => (b.c === g) - (a.c === g) || a.n.localeCompare(b.n, 'fr'));
+  const btn = e => `<button class="name-btn has" data-k="${esc(keyOf(e.c, e.n))}">${esc(e.n)}<small>${esc(e.c)}</small></button>`;
+  const m = modal(`<h2>${joueur ? '👤 Attribuer l\'observation à un autre élève' : '👀 Changer l\'observateur'}</h2>
+    <p>Match du ${fdate(o.d)} · ${joueur ? 'joueur' : 'observateur'} actuel : <b>${esc(actuel || '—')}</b></p>
+    <input id="cn-q" placeholder="🔎 Chercher un nom" style="width:100%;margin-bottom:8px" autocomplete="off">
+    <div class="names" id="cn-list" style="max-height:44vh;overflow:auto">${tri.map(btn).join('')}</div>
+    <div class="btn-row spread"><button class="btn ghost" data-x>Annuler</button></div>`, { wide:true });
+  m.querySelector('#cn-q').oninput = e => { const q = normName(e.target.value); m.querySelectorAll('#cn-list [data-k]').forEach(b => b.hidden = q && !normName(b.textContent).includes(q)); };
+  m.querySelector('[data-x]').onclick = () => { closeModal(); obsModal(o); };
+  m.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const e = tri.find(x => keyOf(x.c, x.n) === b.dataset.k), nu = readLS(MOD.nuage.cle) || {}, cur = (nu.obs || {})[o.id];
+    if (!e || !cur) { closeModal(); return; }
+    cur[champ] = e.n; if (joueur) cur.c = e.c; cur.u = Date.now();
+    ecrire(MOD.nuage.cle, nu); staleMod('nuage'); primesObservateurs(); closeModal(); render();
+    toast(joueur ? `✓ Observation attribuée à ${e.n}` : `✓ Observateur : ${e.n}`); obsModal(cur); });
+}
+/* Maîtrise Observateur (Elobad, +2 ELO comme l'arbitrage) : une par observation terminée, donnée à l'observateur.
+   Tenue à jour sur la tablette du prof : observation supprimée ou observateur changé → la maîtrise suit. */
+const MST_OBS = { id:'mst_observateur', sport:'general', name:'Maîtrise Observateur', description:"L'élève observe un match complet au nuage de points (observation terminée)", elo:2, scope:'observateur', active:true };
+function primesObservateurs(){
+  if (!isProf()) return false;
+  const db = readLS(MOD.elobad.cle); if (!db || !db.classes) return false;
+  db.masteryAwards = db.masteryAwards || [];
+  const nu = NUAGE(), supp = new Set(ROOT.obsSupp || []), cls = Object.values(db.classes), voulu = {};
+  Object.values(nu.obs || {}).forEach(o => { if (!o.fin || !o.o || !(o.sh || []).length || supp.has(o.id)) return;
+    const L = cls.slice().sort((a, b) => (normName(b.name) === normName(o.c || '')) - (normName(a.name) === normName(o.c || '')));
+    for (const cl of L) { const st = (cl.students || []).find(x => sameName(x.nom + ' ' + x.prenom, o.o)); if (!st) continue;
+      /* classe sans réglages (créée par l'appli) : Elobad ajoutera la maîtrise du catalogue à son ouverture */
+      const M = cl.settings && Array.isArray(cl.settings.masteries) ? cl.settings.masteries : null;
+      let mst = M && M.find(x => x.id === MST_OBS.id);
+      if (!mst && M) { mst = Object.assign({}, MST_OBS); M.push(mst); }
+      mst = mst || MST_OBS;
+      if (mst.active !== false) voulu[o.id] = { cl, st, mst, o };
+      break; } });
+  let chg = false;
+  db.masteryAwards = db.masteryAwards.filter(a => { if (!a.obsId) return true; const v = voulu[a.obsId];
+    if (v && v.cl.id === a.classId && v.st.id === a.studentId) { delete voulu[a.obsId]; return true; }
+    const cl = db.classes[a.classId], st = cl && (cl.students || []).find(x => x.id === a.studentId);
+    if (st) { st.elo = (st.elo || 0) - a.elo; st.masteryElo = (st.masteryElo || 0) - a.elo; }
+    chg = true; return false; });
+  Object.values(voulu).forEach(({ cl, st, mst, o }) => { const elo = mst.elo || 2;
+    db.masteryAwards.push({ id:'aw_' + rnd(7) + Date.now().toString(36).slice(-4), classId:cl.id, studentId:st.id, masteryId:mst.id, masteryName:mst.name, elo,
+      sessionLabel:'Observation du ' + fdate(o.d), date:o.fin > 1 ? o.fin : Date.now(), obsId:o.id });
+    st.elo = (st.elo || 0) + elo; st.masteryElo = (st.masteryElo || 0) + elo; chg = true; });
+  if (chg) { ecrire(MOD.elobad.cle, db); staleMod('elobad'); }
+  return chg;
 }
 const obsLegende = `<div class="obs-leg"><span><i class="poly"></i>espace valorisé du match (zones de 3 volants proches reliées)</span><span><i style="background:#2A6FDB"></i>défensif ↗</span><span><i style="background:#fff;border-color:#333"></i>à plat →</span><span><i style="background:#E1000F"></i>offensif ↘</span><span><i class="ring"></i>point gagnant</span><span><b style="color:#E1000F">✖</b> dehors</span><span><b style="color:#8A2BE2">✖</b> filet</span></div>`;
 
@@ -305,7 +356,7 @@ const TABS = [ { k:'carnet', ico:'🏠', nom:'Accueil' }, { k:'nuage', ico:'🔍
 const TAB = { cur:'carnet', stale:{} };
 function renderTabs(){
   const el = $('#tabs'); if (!el) return;
-  const L = TABS.filter(t => !t.prof || isProf() || TAB.cur === t.k);
+  const L = TABS.filter(t => t.k === 'carnet');  /* les modules s'ouvrent depuis l'accueil élève / prof (demande de Quentin) */
   const g = ROOT.role ? groupeActif() : '';
   el.innerHTML = L.map(t => `<button class="tab ${TAB.cur === t.k ? 'on' : ''}" data-action="tab" data-k="${t.k}" aria-label="${t.nom}"><span class="ico">${t.ico}</span><span class="tl">${t.nom}</span></button>`).join('')
     + (g ? `<button class="grp-pill" data-action="grpPick" title="Groupe actif (toucher pour changer)">👥 <b>${esc(g)}</b></button>` : '');
@@ -362,6 +413,7 @@ addEventListener('popstate', e => { const st = e.state; if (!st || !ROOT.role) r
 function render(){
   stopScan(); clearInterval(qrTimer);
   const m = $('#main'); let v = UI.view;
+  if (isProf()) try { primesObservateurs(); } catch(e){ console.warn(e); }
   if (!ROOT.role) { setTop(CFG.name, CFG.sub); m.innerHTML = viewRole(); renderTabs(); return; }
   const prof = isProf();
   const elViews = ['home', 'carnet', 'elo', 'send', 'receive'], profViews = ['home', 'carnet', 'elo', 'pRecup', 'pCycle', 'pReglages', 'pClasses'];
@@ -512,7 +564,7 @@ function viewFiche(C){
   const obsC = `<section class="card f-obs"><h2>🔍 Mon nuage de points ${O.length ? `<small>${O.length}</small>` : ''}</h2>
     ${O.length ? `${kpiRow(st, O)}<div class="obs-grid">${O.slice().reverse().map(obsFig).join('')}</div>${obsLegende}${progres(C, O)}`
       : `<p class="muted">${prof ? 'Aucune observation de cet élève sur cette tablette.' : 'Pas encore d\'observation : touche « Me faire observer » avant ton match ; ton observateur met son nom et touche le terrain là où tes volants arrivent.'}</p>`}</section>`;
-  const eloC = `<section class="card f-elo"><h2>🏆 Elobad</h2>${E ? eloKpis(E) + matchsHtml(E.M.slice(0, 3)) : '<p class="muted">Pas encore de match.</p>'}
+  const eloC = `<section class="card f-elo"><h2>🏆 Elobad</h2>${E ? eloKpis(E) + matchsHtml(E.M) : '<p class="muted">Pas encore de match.</p>'}
     <div class="btn-row"><button class="btn keep-txt" data-action="go" data-view="elo">🏆 ${prof ? 'Tous ses' : 'Tous mes'} matchs</button>${prof ? modLink('elobad', '▶ Lancer un match') : ''}</div></section>`;
   return `<div class="fiche">${prof && C.aRanger ? '<p class="warn">⚠️ Nom inconnu dans tes groupes : rattache ce travail au bon élève.</p>' : ''}${tiles}
     <div class="fiche-grid"><div class="col">${besC}${sitsC}</div><div class="col">${obsC}${eloC}</div></div></div>`;
