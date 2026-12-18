@@ -6,12 +6,12 @@ window.MODULES_VERSIONS = {
   },
   "badsitu": {
     "version": null,
-    "commit": "2434524",
-    "date": "2026-12-16"
+    "commit": "c757e1b",
+    "date": "2026-12-18"
   },
   "elobad": {
     "version": null,
-    "commit": "68f511e",
-    "date": "2026-12-03"
+    "commit": "ba855e4",
+    "date": "2026-12-18"
   }
 };
