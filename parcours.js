@@ -128,17 +128,32 @@ function hull(pts){
   u.pop(); l.pop(); return l.concat(u);
 }
 function area(poly){ if (poly.length < 3) return 0; let a = 0; for (let i = 0; i < poly.length; i++) { const j = (i + 1) % poly.length; a += poly[i].x * poly[j].y - poly[j].x * poly[i].y; } return Math.abs(a) / 2; }
+function zonesV(ins){
+  const Z = CFG.zone || {}, Rr = Z.rayon || 100, min = Z.volants || 3, w = s => s.p ? 2 : 1;
+  let rest = ins.slice(); const out = [];
+  for (;;) {
+    let best = null, bw = 0;
+    rest.forEach(a => { const W = rest.reduce((t, b) => t + (Math.hypot(a.x - b.x, a.y - b.y) <= Rr ? w(b) : 0), 0); if (W > bw) { bw = W; best = a; } });
+    if (!best || bw < min) break;
+    const g = rest.filter(b => Math.hypot(best.x - b.x, best.y - b.y) <= Rr), W = g.reduce((t, b) => t + w(b), 0);
+    out.push({ x:g.reduce((t, b) => t + b.x * w(b), 0) / W, y:g.reduce((t, b) => t + b.y * w(b), 0) / W, n:g.length, w:W });
+    rest = rest.filter(b => !g.includes(b));
+  }
+  return out;
+}
 function stats(sh){
   const ins = sh.filter(s => !s.f), n = sh.length, dx = (CT.L - CT.NET) / 3, dy = (CT.SO - CT.SI) / 3;
   const zoneOf = s => [Math.min(2, Math.max(0, Math.floor((s.x - CT.NET) / dx))), Math.min(2, Math.max(0, Math.floor((s.y - CT.SI) / dy)))];
   const dep = [0, 0, 0], wid = [0, 0, 0], z = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
   ins.forEach(s => { const [i, j] = zoneOf(s); dep[i]++; wid[j]++; z[i][j]++; });
-  /* espace valorisé (comme le nuage 2.7) : une zone ne compte qu'à partir de 2 volants, les volants isolés ne gonflent pas le % */
-  const zmin = CFG.zoneMin || 2, val = ins.filter(s => { const [i, j] = zoneOf(s); return z[i][j] >= zmin; });
-  const poly = hull(val), esp = Math.min(100, Math.round(area(poly) / ((CT.L - CT.NET) * (CT.SO - CT.SI)) * 100));
+  /* espace valorisé (comme le nuage 2.12, règle de Quentin) : une zone est comptée quand 3 volants tombent proches
+     (rayon CFG.zone.rayon) ; un point gagnant direct compte 2 ; dehors / filet exclus. Les centres des zones se relient :
+     3 zones = un triangle, plus = un polygone ; espace % = sa surface / demi-terrain de simple */
+  const zv = zonesV(ins), poly = zv.length >= 3 ? hull(zv.map(c => ({ x:c.x, y:c.y }))) : [];
+  const esp = Math.min(100, Math.round(area(poly) / ((CT.L - CT.NET) * (CT.SO - CT.SI)) * 100)), nz = zv.reduce((t, c) => t + c.n, 0);
   const t = id => sh.filter(s => s.t === id).length;
   return { n, nin:ins.length, D:t('D'), N:t('N'), A:t('A'), win:sh.filter(s => s.p && !s.f).length,
-    out:sh.filter(s => s.f === 1).length, net:sh.filter(s => s.f === 2).length, dep, wid, z, poly, esp, zones:z.flat().filter(v => v >= zmin).length, isol:ins.length - val.length, centres:pct(wid[1], ins.length) };
+    out:sh.filter(s => s.f === 1).length, net:sh.filter(s => s.f === 2).length, dep, wid, z, poly, esp, zv, zones:zv.length, isol:ins.length - nz, centres:pct(wid[1], ins.length) };
 }
 /* Indicateurs suivis (sens : +1 = plus c'est mieux, -1 = moins c'est mieux) */
 const IND = {
@@ -171,6 +186,8 @@ function suggestions(st){
 const TCOL = { D:'#2A6FDB', N:'#FFFFFF', A:'#E1000F' };
 function obsSVG(o, grand){
   const st = stats(o.sh), poly = st.poly.length > 2 ? `<polygon points="${st.poly.map(p => Math.round(p.x) + ',' + Math.round(p.y)).join(' ')}" fill="#FFD000" fill-opacity=".28" stroke="#FFD000" stroke-width="${grand ? 6 : 8}" stroke-linejoin="round"/>` : '';
+  const Rr = (CFG.zone || {}).rayon || 100, zcs = st.zv.map(z => `<circle cx="${Math.round(z.x)}" cy="${Math.round(z.y)}" r="${Rr}" fill="#FFD000" fill-opacity=".10" stroke="#FFD000" stroke-width="5" stroke-dasharray="12 10"/>`).join(''),
+    zpts = st.zv.map(z => `<circle cx="${Math.round(z.x)}" cy="${Math.round(z.y)}" r="13" fill="#FFD000" stroke="#7a6200" stroke-width="3"/>`).join('');
   const L = CT.L, W = 610, NET = CT.NET, SI = CT.SI, SO = CT.SO, SSL = 198, DLS = 76;
   const ln = (a, b, c, d) => `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}"/>`;
   const dots = o.sh.map(s => { const x = Math.round(s.x), y = Math.round(s.y);
@@ -181,7 +198,7 @@ function obsSVG(o, grand){
     <rect x="${NET - 70}" y="-110" width="${L - NET + 180}" height="${W + 220}" fill="#E3F1E9"/>
     <rect x="${NET}" y="0" width="${L - NET}" height="${W}" fill="#2F8F5B"/><rect x="${NET}" y="${SI}" width="${L - NET}" height="${SO - SI}" fill="#3AA56A"/>
     <g stroke="#fff" stroke-width="6">${ln(NET, 0, L, 0)}${ln(NET, W, L, W)}${ln(L, 0, L, W)}${ln(NET, SI, L, SI)}${ln(NET, SO, L, SO)}${ln(NET + SSL, 0, NET + SSL, W)}${ln(L - DLS, 0, L - DLS, W)}${ln(NET + SSL, W / 2, L, W / 2)}</g>
-    <rect x="${NET - 7}" y="-30" width="14" height="${W + 60}" fill="#2B2B2B"/>${poly}${dots}</svg>`;
+    <rect x="${NET - 7}" y="-30" width="14" height="${W + 60}" fill="#2B2B2B"/>${zcs}${poly}${dots}${zpts}</svg>`;
 }
 const obsFig = o => `<figure class="obs-fig" data-action="openObs" data-id="${esc(o.id)}" title="Voir en grand avec les statistiques"><button class="obs-del" data-action="delObs" data-id="${esc(o.id)}" aria-label="Supprimer cette observation" title="Supprimer cette observation">🗑</button>${obsSVG(o)}<figcaption><b>${fdate(o.d)}</b> · <b class="esp-pill">📐 ${stats(o.sh).esp} %</b> · ${o.sh.length} frappes${o.sc ? ` · 🏆 ${o.sc[0]}-${o.sc[1]}` : ''}${o.adv ? ` contre ${esc(o.adv)}` : ''}${o.o ? `<br><span class="muted">👀 observé par ${esc(o.o)}</span>` : ''}</figcaption></figure>`;
 /* pop-up d'une observation : terrain en grand + statistiques de CE match */
@@ -190,7 +207,7 @@ function obsModal(o){
   modal(`<div class="obs-pop"><div class="op-svg">${obsSVG(o, true)}${obsLegende}</div><div class="op-st">
     <h2>🔍 Match du ${fdate(o.d)}</h2>
     <p class="muted">${esc(o.j)}${o.adv ? ` contre ${esc(o.adv)}` : ''}${o.sc ? ` · 🏆 ${o.sc[0]}-${o.sc[1]}` : ''}${o.o ? `<br>👀 observé par ${esc(o.o)}` : ''}</p>
-    <div class="op-esp"><b>${st.esp} %</b><span>📐 espace de jeu valorisé<br><small>${st.zones} zone${st.zones > 1 ? 's' : ''} sur 9 atteintes (2 volants au moins)${st.isol ? ` · ${st.isol} volant${st.isol > 1 ? 's' : ''} isolé${st.isol > 1 ? 's' : ''} non compté${st.isol > 1 ? 's' : ''}` : ''}</small></span></div>
+    <div class="op-esp"><b>${st.esp} %</b><span>📐 espace de jeu valorisé<br><small>${st.zones} zone${st.zones > 1 ? 's' : ''} comptée${st.zones > 1 ? 's' : ''} (3 volants proches, point gagnant = 2)${st.zones && st.zones < 3 ? ' · il faut 3 zones pour un triangle' : ''}${st.isol ? ` · ${st.isol} volant${st.isol > 1 ? 's' : ''} isolé${st.isol > 1 ? 's' : ''} non compté${st.isol > 1 ? 's' : ''}` : ''}</small></span></div>
     <table class="tbl suivi"><tbody>
       ${row('🏸 Frappes', st.n)}${row('↗ Défensives', pct(st.D, n) + ' %')}${row('→ À plat', pct(st.N, n) + ' %')}${row('↘ Offensives', pct(st.A, n) + ' %')}
       ${row('⭐ Points gagnants', st.win)}${row('✖ Fautes directes', `${st.out + st.net} (${pct(st.out + st.net, n)} %)`)}${row('&nbsp;&nbsp;dehors / filet', `${st.out} / ${st.net}`)}
@@ -198,7 +215,7 @@ function obsModal(o){
     </tbody></table>
     <div class="btn-row"><button class="btn primary" data-x>Fermer</button></div></div></div>`, { wide:true }).querySelector('[data-x]').onclick = closeModal;
 }
-const obsLegende = `<div class="obs-leg"><span><i class="poly"></i>espace valorisé du match</span><span><i style="background:#2A6FDB"></i>défensif ↗</span><span><i style="background:#fff;border-color:#333"></i>à plat →</span><span><i style="background:#E1000F"></i>offensif ↘</span><span><i class="ring"></i>point gagnant</span><span><b style="color:#E1000F">✖</b> dehors</span><span><b style="color:#8A2BE2">✖</b> filet</span></div>`;
+const obsLegende = `<div class="obs-leg"><span><i class="poly"></i>espace valorisé du match (zones de 3 volants proches reliées)</span><span><i style="background:#2A6FDB"></i>défensif ↗</span><span><i style="background:#fff;border-color:#333"></i>à plat →</span><span><i style="background:#E1000F"></i>offensif ↘</span><span><i class="ring"></i>point gagnant</span><span><b style="color:#E1000F">✖</b> dehors</span><span><b style="color:#8A2BE2">✖</b> filet</span></div>`;
 
 /* ---------------- Module BadSitu : situation en cours, ouverture d'une situation ---------------- */
 const BS_UI = { activeMode:'placement', activePlayer:0, activeShot:'service', activeZoneType:'autorisee', pendingShotStart:null, flashLabels:[],

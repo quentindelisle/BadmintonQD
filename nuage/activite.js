@@ -12,7 +12,7 @@ window.APP_CONFIG = {
   author: 'Quentin Delisle',
   color: '#000091',                  // bleu France (académie de Nantes, comme BadSitu)
   accent: '#1F8D6B',                 // vert d'eau foncé (académie de Nantes)
-  version: '2.11.0',                  // à augmenter à chaque mise en ligne (sw.js : CACHE)
+  version: '2.12.1',                  // à augmenter à chaque mise en ligne (sw.js : CACHE)
   url: '',                           // adresse en ligne si connue ; sinon l'enseignant la saisit une fois
 
   /* Saisie : on touche le terrain là où le volant arrive ; la DURÉE de l'appui donne la trajectoire
@@ -34,6 +34,6 @@ window.APP_CONFIG = {
   eje: { centres: 75, d2: 40, d3: 62, d4: 85 },
   /* Efficacité (fautes directes / frappes) : au-dessus de « beaucoup » → degré 2 ; sous « peu » → degré 4 */
   fautes: { beaucoup: 25, peu: 10 },
-  zoneMin: 2,                        // une zone (sur 9) n'est atteinte qu'à partir de 2 volants : espace « valorisé »
+  zone: { volants: 3, rayon: 100 },  // espace valorisé : une zone compte quand 3 volants (point gagnant = 2) tombent à moins de « rayon » cm d'un même volant
   minFrappes: 15,                    // en dessous, le bilan signale que l'échantillon est trop petit
 };

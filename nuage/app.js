@@ -113,7 +113,7 @@ function paneSVG(side){
       <rect x="${C.NET - OWN - 10}" y="${-SIDE}" width="${OWN + 10}" height="${C.W + 2 * SIDE}" fill="#E1000F" opacity=".22"/>
       <g class="own-lbl" transform="translate(${C.NET - OWN / 2} ${C.W / 2}) scale(${mir ? -1 : 1} 1) rotate(${mir ? 90 : -90})"><text y="12">✖ FILET</text></g>
       <rect class="tint" x="${C.NET}" y="${-C.M}" width="${C.L - C.NET + C.M}" height="${C.W + 2 * C.M}" fill="#fff" opacity="0"/>
-      ${(() => { const h = stats(sh).hull; return h.length >= 3 ? `<polygon class="esp-live" points="${ptsAttr(h)}" fill="#000091" fill-opacity=".10" stroke="#000091" stroke-width="5" stroke-dasharray="16 10" stroke-linejoin="round" pointer-events="none"/>` : ''; })()}
+      ${zonesSVG(stats(sh), '#000091', true)}
       <g class="dots">${sh.map(s => shotDot(s, s === last)).join('')}</g>
       <g class="live"></g>
     </g></svg>`;
@@ -193,6 +193,14 @@ function paneHTML(side){
 function refreshPane(side){
   const el = $('#pane-' + side); if (!el) return;
   el.outerHTML = paneHTML(side); bindPane(side);
+  const h = $('.rotate-hint'); if (h) h.innerHTML = rotateHint();
+}
+/* téléphone tenu en hauteur : on demande de le tourner, mais on peut toujours terminer ou annuler l'observation en cours */
+function rotateHint(){
+  const open = ['g', 'd'].filter(sd => (sd === 'g' || isDuo()) && paneObs(sd));
+  return `<span>📱</span><b>↻</b><p class="rh-txt">Tourne le téléphone pour observer</p>
+    ${open.map(sd => { const o = paneObs(sd); return `<div class="rh-obs"><b>${esc(o.j)}</b> <small>${o.sh.length} frappe${o.sh.length > 1 ? 's' : ''}</small>
+      <div class="rh-btns"><button class="btn small keep-txt cancel-foot rh-cancel" data-action="stopObs" data-side="${sd}">✖ Annuler l'observation</button>${finBtn(sd, 'fin-foot rh-fin')}</div></div>`; }).join('')}`;
 }
 function setMsg(side, html, ms = 1800){
   const P = PANES[side]; P.msg = html; const m = $('#msg-' + side); if (m) m.innerHTML = html;
@@ -310,17 +318,32 @@ function area(poly){ if (poly.length < 3) return 0; let a = 0; for (let i = 0; i
 const DEPTH = ['Avant', 'Milieu', 'Fond'], WIDTH = ['Gauche', 'Centre', 'Droite'];
 const zoneOf = s => { const dx = (C.L - C.NET) / 3, dy = (C.SO - C.SI) / 3;
   return [Math.min(2, Math.max(0, Math.floor((s.x - C.NET) / dx))), Math.min(2, Math.max(0, Math.floor((s.y - C.SI) / dy)))]; };
+/* zones comptées : regroupements d'au moins 3 « volants » (point gagnant = 2) dans un même rayon */
+function zonesV(ins){
+  const Z = CFG.zone || {}, Rr = Z.rayon || 100, min = Z.volants || 3, w = s => s.p ? 2 : 1;
+  let rest = ins.slice(); const out = [];
+  for (;;) {
+    let best = null, bw = 0;
+    rest.forEach(a => { const W = rest.reduce((t, b) => t + (Math.hypot(a.x - b.x, a.y - b.y) <= Rr ? w(b) : 0), 0); if (W > bw) { bw = W; best = a; } });
+    if (!best || bw < min) break;
+    const g = rest.filter(b => Math.hypot(best.x - b.x, best.y - b.y) <= Rr), W = g.reduce((t, b) => t + w(b), 0);
+    out.push({ x:g.reduce((t, b) => t + b.x * w(b), 0) / W, y:g.reduce((t, b) => t + b.y * w(b), 0) / W, n:g.length, w:W });
+    rest = rest.filter(b => !g.includes(b));
+  }
+  return out;
+}
 function stats(sh){
   const ins = sh.filter(s => !s.f), n = sh.length;
   const z = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], dep = [0, 0, 0], wid = [0, 0, 0];
   ins.forEach(s => { const [i, j] = zoneOf(s); z[i][j]++; dep[i]++; wid[j]++; });
-  /* pourcentage valorisé : une zone n'est atteinte que si au moins 2 volants y tombent ;
-     l'espace est calculé sur les seuls volants de ces zones (un volant isolé ne gonfle plus le %) */
-  const zmin = CFG.zoneMin || 2, val = ins.filter(s => { const [i, j] = zoneOf(s); return z[i][j] >= zmin; });
-  const h = hull(val), esp = Math.min(100, Math.round(area(h) / ((C.L - C.NET) * (C.SO - C.SI)) * 100));
+  /* espace valorisé (2.12, règle de Quentin) : une zone est comptée quand 3 volants tombent près l'un de l'autre
+     (même rayon, CFG.zone.rayon) ; un point gagnant direct compte pour 2 ; les volants dehors / filet ne comptent pas.
+     Les zones comptées se relient : 3 zones = un triangle, plus = un polygone plus grand ; espace % = sa surface / demi-terrain de simple */
+  const zv = zonesV(ins), h = zv.length >= 3 ? hull(zv.map(c => ({ x:c.x, y:c.y }))) : zv.map(c => ({ x:c.x, y:c.y }));
+  const esp = Math.min(100, Math.round(area(h) / ((C.L - C.NET) * (C.SO - C.SI)) * 100)), nz = zv.reduce((t, c) => t + c.n, 0);
   return { n, nin:ins.length, t:Object.fromEntries(TYPES.map(T => [T.id, sh.filter(s => s.t === T.id).length])),
     win:sh.filter(s => s.p && !s.f).length, out:sh.filter(s => s.f === 1).length, net:sh.filter(s => s.f === 2).length, z, dep, wid, hull:h, esp,
-    zones:z.flat().filter(v => v >= zmin).length, isol:ins.length - val.length, centres:pct(wid[1], ins.length) };
+    zones:zv.length, zv, isol:ins.length - nz, centres:pct(wid[1], ins.length) };
 }
 
 /* Espace valorisé : calculé pour CHAQUE match (fiche), puis moyenne des matchs ; le reste des stats porte sur toutes les frappes */
@@ -330,6 +353,12 @@ function statsOf(fiches){
   const per = fiches.map((o, i) => ({ o, st:stats(o.sh), c:MATCH_C[i % MATCH_C.length] })).filter(x => x.st.nin);
   if (per.length) st.esp = Math.round(per.reduce((t, x) => t + x.st.esp, 0) / per.length);
   st.per = per; return st;
+}
+/* zones comptées (cercles pointillés + centre) reliées par le triangle / polygone de l'espace valorisé */
+function zonesSVG(st, c, live){
+  const Rr = (CFG.zone || {}).rayon || 100;
+  return `<g class="zv" pointer-events="none">${st.hull.length >= 3 ? `<polygon points="${ptsAttr(st.hull)}" fill="${c}" fill-opacity="${live ? .10 : .13}" stroke="${c}" stroke-width="${live ? 5 : 7}" stroke-linejoin="round"/>` : ''}
+    ${st.zv.map(z => `<circle cx="${Math.round(z.x)}" cy="${Math.round(z.y)}" r="${Rr}" fill="${c}" fill-opacity=".06" stroke="${c}" stroke-width="4" stroke-dasharray="12 10"/><circle cx="${Math.round(z.x)}" cy="${Math.round(z.y)}" r="14" fill="${c}"/>`).join('')}</g>`;
 }
 const centroid = h => ({ x:h.reduce((t, p) => t + p.x, 0) / h.length, y:h.reduce((t, p) => t + p.y, 0) / h.length });
 /* ---------------- Repères AFL1 (CA4, référentiel LMC) ----------------
@@ -403,9 +432,7 @@ function resultCourt(sh, filt, per){
       <text x="${C.NET + (i + .5) * dx}" y="${C.SI + (j + .5) * dy + 9}">${p}%</text>`; }).join('')).join('') : '';
   return `<svg class="res-svg" viewBox="${-C.M} ${-C.M} ${C.L + 2 * C.M} ${C.W + 2 * C.M}">${SVG_DEFS}${courtSVG({ hl:true })}
     <g class="zcells">${cells}</g><g stroke="#fff" stroke-width="3" stroke-dasharray="14 12" opacity=".8">${grid}</g>
-    ${filt === 'all' && per && per.length ? per.filter(x => x.st.hull.length >= 3).map(x => { const k = centroid(x.st.hull);
-      return `<polygon points="${ptsAttr(x.st.hull)}" fill="${x.c}" fill-opacity=".12" stroke="${x.c}" stroke-width="7" stroke-linejoin="round"/>`; }).join('')
-      : st.hull.length >= 3 ? `<polygon points="${ptsAttr(st.hull)}" fill="#000091" fill-opacity=".14" stroke="#000091" stroke-width="7" stroke-linejoin="round"/>` : ''}
+    ${filt === 'all' && per && per.length ? per.map(x => zonesSVG(x.st, x.c)).join('') : zonesSVG(st, '#000091')}
     <g>${list.map(s => shotDot(s)).join('')}</g>
     ${filt === 'all' && per && per.length ? per.filter(x => x.st.hull.length >= 3).map(x => { const k = centroid(x.st.hull);
       return `<g class="esp-lbl" transform="translate(${Math.round(k.x)} ${Math.round(k.y)})"><rect x="-62" y="-30" width="124" height="52" rx="26" fill="${x.c}"/><text y="10" fill="#fff">${x.st.esp}%</text></g>`; }).join('') : ''}
@@ -415,8 +442,8 @@ function bar(label, v, tot, c){ const p = pct(v, tot); return `<div class="sbar"
 function statPanel(st){
   const np = (st.per || []).length;
   return `<div class="kpis"><div class="kpi"><b>${st.n}</b><span>🏸 frappes</span></div><div class="kpi"><b>${st.esp}%</b><span>📐 espace valorisé${np > 1 ? ` <small>(moyenne de ${np} matchs)</small>` : ''}</span></div>
-      <div class="kpi"><b>${st.zones}/9</b><span>▦ zones atteintes</span></div><div class="kpi"><b>${st.win}</b><span>⭐ points</span></div><div class="kpi"><b>${st.out + st.net}</b><span>✖ fautes directes</span></div></div>
-    <p class="esp-note">Espace valorisé, match par match : une zone ne compte qu'à partir de ${CFG.zoneMin || 2} volants${np <= 1 && st.isol ? ` · ${st.isol} volant${st.isol > 1 ? 's' : ''} isolé${st.isol > 1 ? 's' : ''} non compté${st.isol > 1 ? 's' : ''}` : ''}.</p>
+      <div class="kpi"><b>${st.zones}</b><span>◎ zones comptées</span></div><div class="kpi"><b>${st.win}</b><span>⭐ points</span></div><div class="kpi"><b>${st.out + st.net}</b><span>✖ fautes directes</span></div></div>
+    <p class="esp-note">Espace valorisé, match par match : une zone compte quand ${(CFG.zone || {}).volants || 3} volants tombent proches (point gagnant = 2, volants dehors exclus) ; 3 zones = un triangle, plus = un polygone${np <= 1 && st.isol ? ` · ${st.isol} volant${st.isol > 1 ? 's' : ''} isolé${st.isol > 1 ? 's' : ''} non compté${st.isol > 1 ? 's' : ''}` : ''}.</p>
     ${np > 1 ? `<div class="esp-per">${st.per.map(x => `<span style="--c:${x.c}"><i></i>${fdate(x.o)}${x.o.sc ? ` · ${scoreTxt(x.o)}` : ''}${x.o.adv ? ` · ${esc(x.o.adv)}` : ''} <b>${x.st.esp}%</b></span>`).join('')}</div>` : ''}
     <h3>Trajectoires</h3>${TYPES.map(T => bar(`${lab(T)} <small>${T.trajet}</small>`, st.t[T.id], st.n, T.id === 'N' ? '#C9CED6' : T.c)).join('')}
     <h3>Profondeur</h3>${DEPTH.map((d, i) => bar(d, st.dep[i], st.nin, ['#86DC96', '#3FB65C', '#0B4F1C'][i])).join('')}
@@ -513,7 +540,7 @@ function backupReminder(c){
 /* --- Observation (2 observateurs) --- */
 function viewObs(){
   const duo = isDuo();
-  return `<div class="rotate-hint"><span>📱</span><b>↻</b></div><div class="obs-wrap ${duo ? 'duo' : 'solo'}">${paneHTML('g')}${duo ? paneHTML('d') : ''}</div>`;
+  return `<div class="rotate-hint">${rotateHint()}</div><div class="obs-wrap ${duo ? 'duo' : 'solo'}">${paneHTML('g')}${duo ? paneHTML('d') : ''}</div>`;
 }
 function bindForms(){
   ['g', 'd'].forEach(side => { const j = $('#j-' + side), o = $('#o-' + side); if (!j) return;
@@ -553,9 +580,9 @@ function partCard(P){
 }
 function classTable(list){
   return `<div class="card scroll-x"><table class="tbl"><thead><tr><th>Joueur</th><th>🏸</th>${TYPES.map(T => `<th>${lab(T)}</th>`).join('')}
-    <th>Avant</th><th>Milieu</th><th>Fond</th><th>📐 Espace</th><th>▦ Zones</th><th>⭐</th><th>✖</th><th>EJE</th><th>📄 Fiches</th><th>🤝 Partenaire</th></tr></thead><tbody>
+    <th>Avant</th><th>Milieu</th><th>Fond</th><th>📐 Espace</th><th>◎ Zones</th><th>⭐</th><th>✖</th><th>EJE</th><th>📄 Fiches</th><th>🤝 Partenaire</th></tr></thead><tbody>
     ${list.map(p => { const s = statsOf(p.obs.map(id => ROOT.obs[id]).filter(Boolean)); return `<tr data-action="resKey" data-k="${esc(p.key)}" data-tab="joueur"><td>${SEX[p.s] ? `<i class="sx ${p.s}">${SEX[p.s]}</i> ` : ''}<b>${esc(p.j)}</b>${p.c ? ` <small>${esc(p.c)}</small>` : ''}</td><td>${s.n}</td>
-      ${TYPES.map(T => `<td>${pct(s.t[T.id], s.n)}%</td>`).join('')}${s.dep.map(v => `<td>${pct(v, s.nin)}%</td>`).join('')}<td>${s.esp}%</td><td>${s.zones}/9</td><td>${s.win}</td><td>${s.out + s.net}</td><td>${s.n ? `<span class="deg d${afl1(s).eje}">${afl1(s).eje}</span>` : '—'}</td><td>${p.obs.length}</td><td>${partStats(p).n} <small>(${partStats(p).sh} 🏸)</small></td></tr>`; }).join('')}
+      ${TYPES.map(T => `<td>${pct(s.t[T.id], s.n)}%</td>`).join('')}${s.dep.map(v => `<td>${pct(v, s.nin)}%</td>`).join('')}<td>${s.esp}%</td><td>${s.zones}</td><td>${s.win}</td><td>${s.out + s.net}</td><td>${s.n ? `<span class="deg d${afl1(s).eje}">${afl1(s).eje}</span>` : '—'}</td><td>${p.obs.length}</td><td>${partStats(p).n} <small>(${partStats(p).sh} 🏸)</small></td></tr>`; }).join('')}
     </tbody></table></div>`;
 }
 
@@ -724,7 +751,7 @@ function exportExcel(){
     TYPES.forEach(T => { o[T.nom + ' %'] = pct(s.t[T.id], s.n); });
     DEPTH.forEach((d, i) => { o[d + ' %'] = pct(s.dep[i], s.nin); }); WIDTH.forEach((d, i) => { o[d + ' %'] = pct(s.wid[i], s.nin); });
     const A = afl1(s);
-    Object.assign(o, { 'Espace valorisé % (moyenne des matchs)':s.esp, 'Volants au centre %':s.centres, 'Zones atteintes (2 volants) /9':s.zones, 'Points gagnants':s.win, 'Fautes directes dehors':s.out, 'Fautes directes filet':s.net,
+    Object.assign(o, { 'Espace valorisé % (moyenne des matchs)':s.esp, 'Volants au centre %':s.centres, 'Zones comptées (3 volants proches)':s.zones, 'Points gagnants':s.win, 'Fautes directes dehors':s.out, 'Fautes directes filet':s.net,
       'Indice EJE (degré)':s.n ? A.eje : '', 'Indice trajectoires (degré)':A.traj.d, 'Indice efficacité (degré)':A.eff.d, 'Pistes de travail':besoins(s).map(b => b[1]).join(' · ') }); return o; });
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(syn), 'Synthèse');

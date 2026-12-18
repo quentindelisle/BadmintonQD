@@ -273,3 +273,23 @@ body.obs-mode #bad-retour{top:calc(6px + env(safe-area-inset-top,0px))!important
 .obs-wrap.duo .ph-btns,.obs-wrap.duo .ph-cnt{flex-shrink:0}
 @media (max-width:1200px){ .obs-wrap.duo .pane-msg .legend{display:none} .obs-wrap.duo .ph-cnt{flex-wrap:nowrap} }
 .obs-wrap .pane-form{overflow-y:auto;min-height:0}
+/* 2.12.1 : smartphone. En hauteur : les boutons Annuler / Fin de l'observation restent sous le message « Tourne le téléphone ».
+   En paysage bas (barres du navigateur) : la colonne se compacte et « Fin de l'observation » ne sort jamais de l'écran. */
+.rh-txt{margin:0;font-weight:800;font-size:18px}
+.rh-obs{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:14px;padding:12px 16px;border-radius:18px;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.08);width:min(92vw,360px)}
+.rh-obs b{font-size:18px}
+.rh-btns{display:flex;flex-direction:column;gap:8px;width:100%}
+.rotate-hint .rh-btns .btn{display:inline-flex!important;width:100%;min-height:46px;justify-content:center;margin:0}
+@media (orientation:portrait){ body.obs-mode .rotate-hint{height:auto;min-height:60vh;padding:16px 0} .rotate-hint span{font-size:80px} .rotate-hint>b{font-size:44px} }
+.obs-wrap.solo .pane-top>.pane-head{flex-shrink:1;min-height:0;overflow:hidden}
+.obs-wrap.solo .pane-top>.fin-foot{flex-shrink:0}
+@media (max-height:500px){
+  .obs-wrap.solo .cancel-foot{display:none} .obs-wrap.solo .cancel-head{display:inline-flex}
+  .obs-wrap.solo .pane-top{gap:4px;padding:6px 4px 6px 8px}
+  .obs-wrap.solo .pane-head{gap:5px}
+  .obs-wrap.solo .ph-name b{font-size:15px} .obs-wrap.solo .ph-name small{font-size:11px}
+  .obs-wrap.solo .tchip{height:22px;min-width:24px;font-size:12px;padding:0 5px}
+  .obs-wrap.solo .ph-cnt{gap:3px}
+  .obs-wrap.solo .ph-btns .btn.ico-btn.small{min-width:32px;min-height:32px;font-size:15px}
+  .obs-wrap.solo .fin-foot{min-height:38px;font-size:13px;padding:2px 6px}
+}
