@@ -20,7 +20,8 @@ Une seule appli : les onglets en haut (🏠 Accueil · 🔍 Nuage de points · �
 L'élève touche son prénom (« Prénom I. ») dans la liste du groupe et ouvre **sa fiche**, qui occupe tout l'écran :
 - **🔍 Mes observations** : le dessin de chaque observation où il jouait (camp adverse vu de dessus : trajectoires, points gagnants, fautes), avec la date, le score et l'observateur ; repères chiffrés et progrès depuis le choix du besoin.
 - **🧭 Mes besoins** : un ou deux dans le panel (techniques simples, techniques évolués, tactiques simples) ou « Autre », ★ = prioritaire. Le nuage de points en suggère.
-- **✏️ Mes situations** : toutes ses situations BadSitu, chacune avec le retour du prof, ▶ ouvrir, 📄 rendre sur Pronote (PDF), 📤 par QR, ✅ noter une séance.
+- **🧭 Mes besoins** (depuis 2.16) : un seul besoin à la fois.
+- **✏️ Mes situations** (étape 3, ouverte quand un besoin est choisi) : en tête « ✏️ Utiliser BadSitu pour créer une situation » et « 💾 Enregistrer ma fiche » (range tout ce qui a été écrit dans BadSitu et fait le PDF de toute la fiche pour Pronote, une page par situation). Dans BadSitu : besoin déjà écrit, « Pourquoi ce choix ? », étape 1 la forme, étape 2 la situation ; un petit cadre « Détails (facultatif) » sous le terrain (but, consignes, critères) ; « ➕ Ajouter une nouvelle situation » (3 au plus) repart de l'étape 1, et toutes entrent dans la fiche à l'enregistrement. Chaque situation garde son retour du prof, ▶ ouvrir, 📄 PDF, 📤 par QR, ✅ noter une séance.
 - Accès directs : **Me faire observer** (le nuage s'ouvre avec son nom déjà rempli ; l'observateur choisit le sien), **Nouvelle situation dans BadSitu** (« ✅ J'ai fini : retour à ma fiche » la range toute seule), **Ma fiche Elobad** (tous ses matchs : adversaire, score, ELO gagné ou perdu).
 - **🏠 À la maison** : l'élève tape son nom, écrit sa situation et la rend en PDF sur Pronote ; « 📂 Continuer avec mon PDF » reprend sa fiche.
 

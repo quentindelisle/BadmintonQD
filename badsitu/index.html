@@ -369,7 +369,19 @@
     .why-row .h-label { font-size:.7rem; color:var(--navy); opacity:.9; }
     .why-row .h-label small { text-transform:none; letter-spacing:0; font-weight:600; opacity:.8; }
     .why-row textarea { width:100%; border-radius:10px; border:1px solid rgba(0,0,145,.18); background:#f3f6ff; padding:6px 10px; font:500 .9rem var(--ff-b); resize:vertical; box-sizing:border-box; }
-    #situationCountButtons, #situationNav { display:none !important; }
+    #situationCountButtons { display:none !important; }
+    body:not(.multi-sit) #situationNav { display:none !important; }
+    .details-eleve { display:none; margin-top:6px; border:1px dashed rgba(0,0,145,.25); border-radius:12px; padding:4px 10px; background:#fff; }
+    body.mode-eleve .details-eleve { display:block; }
+    .details-eleve summary { cursor:pointer; font-weight:800; color:var(--navy); font-size:.82rem; padding:4px 0; }
+    .de-grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; padding:6px 0; }
+    .de-grid .cs-block textarea { width:100%; box-sizing:border-box; }
+    .add-sit-bar { display:flex; align-items:center; gap:10px; margin-top:6px; flex-wrap:wrap; }
+    .btn-add-sit { background:#fff; color:var(--navy); border:2px solid var(--navy); border-radius:999px; padding:6px 14px; font-weight:800; cursor:pointer; }
+    .btn-add-sit:disabled { opacity:.4; }
+    .add-sit-note { font-size:.75rem; color:var(--ink3); }
+    body.mode-eleve .details-eleve, body.mode-eleve .add-sit-bar { margin-right:200px; }   /* place des boutons Annuler / Enregistrer de l'appli */
+    @media (max-width:900px) { .de-grid { grid-template-columns:1fr; } body.mode-eleve .details-eleve, body.mode-eleve .add-sit-bar { margin-right:0; } }
     .title-top { display:flex; align-items:center; gap:8px; flex:1 1 100%; min-width:0; order:-1; }
     .title-top span { font-family:var(--ff-h); font-size:.66rem; font-weight:800; color:var(--navy); text-transform:uppercase; white-space:nowrap; }
     .title-top input { flex:1; min-width:120px; height:32px; border-radius:8px; border:1px solid rgba(0,0,145,.18); background:#f3f6ff; padding:4px 10px; font:600 .9rem var(--ff-b); }
@@ -580,6 +592,8 @@
       <div id="courtHint" class="court-hint"></div>
       <svg id="courtSvg" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid meet" aria-label="Terrain de badminton interactif"></svg>
     </div>
+    <details class="details-eleve" id="detailsEleve"><summary>➕ Détails (facultatif) : but, consignes, critères de réussite</summary><div class="de-grid" id="detailsGrid"></div></details>
+    <div class="add-sit-bar"><button id="addSitBtn" class="btn-add-sit">➕ Ajouter une nouvelle situation</button><span class="add-sit-note">si celle-ci ne suffit pas : on repart de l'étape 1 (la forme)</span></div>
   </div>
 
   <!-- ── DROITE : consignes et explications ── -->
@@ -1149,12 +1163,27 @@
     hint.textContent = !besoinOk ? (theme.value.trim() ? '✍️ Écris d\'abord pourquoi tu as choisi ce thème (en haut).' : '✍️ Écris d\'abord ton thème et pourquoi tu l\'as choisi (en haut).') : '👉 Touche la forme de travail qui va t\'aider à travailler ce besoin.';
     document.body.classList.toggle('attente-forme', !prof && !formeChoisie(s));
     if (!formeChoisie(s)) row.querySelectorAll('.work-btn.active').forEach(b => b.classList.remove('active'));
+    document.body.classList.toggle('multi-sit', state.situations.length > 1);
+    const add = document.getElementById('addSitBtn'); add.disabled = state.situations.length >= 3 || !formeChoisie(s);
   }
 
   /* l'appli Badminton indique le mode (body.mode-prof / mode-eleve) après le démarrage : on refait les étapes */
+  /* élève : les détails (but, consignes, critères) passent dans un petit cadre facultatif sous le terrain */
+  function placerDetails() {
+    const eleve = document.body.classList.contains('mode-eleve'), grid = document.getElementById('detailsGrid'), cp = document.querySelector('.consignes-panel');
+    ['goalText', 'deviceText', 'successText'].forEach(id => { const b = document.getElementById(id).closest('.cs-block'), dest = eleve ? grid : cp;
+      if (b.parentNode !== dest) dest.insertBefore(b, eleve ? null : document.getElementById('bankSource')); });
+  }
+  /* une 2e (ou 3e) situation avant d'enregistrer : on repart de l'étape 1 */
+  document.getElementById('addSitBtn').onclick = () => {
+    if (state.situations.length >= 3) return;
+    const sit = createSituation(); sit.ajoutee = true; state.situations.push(sit);
+    state.currentSituationIndex = state.situations.length - 1;
+    stopPlayback(false); resetUiTransient(); syncFormFromState(); saveState(); renderAll();
+  };
   let modeVu = '';
   new MutationObserver(() => { const m = document.body.classList.contains('mode-prof') ? 'prof' : document.body.classList.contains('mode-eleve') ? 'eleve' : '';
-    if (m !== modeVu) { modeVu = m; renderAll(); } }).observe(document.body, { attributes:true, attributeFilter:['class'] });
+    if (m !== modeVu) { modeVu = m; placerDetails(); renderAll(); } }).observe(document.body, { attributes:true, attributeFilter:['class'] });
 
   /* ── RENDER BUTTONS ── */
   function renderSituationNav() {
@@ -2928,7 +2957,7 @@
     document.getElementById('libreGuide').hidden = s.workKey !== 'libre';
   }
 
-  [studentName, theme, themeWhy, situationTitle, deviceText, goalText, successText].forEach(el => el.addEventListener('input', () => { saveState(); renderAll(); }));
+  [studentName, theme, themeWhy, situationTitle, deviceText, goalText, successText].forEach(el => el.addEventListener('input', () => { syncMetaCounts(); saveState(); renderAll(); }));   // le texte tapé est enregistré tout de suite
 
   document.getElementById('saveBtn').onclick = () => {
     saveState();

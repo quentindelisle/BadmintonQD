@@ -285,7 +285,8 @@ function openBadSitu(C, sit, quoi){
   let s = bsState();
   if (!s || !Array.isArray(s.situations) || !s.situations.length) s = { meta:{}, situations:[bsEmpty()], currentSituationIndex:0, ui:Object.assign({}, BS_UI) };
   if (C) { s.meta = Object.assign({}, s.meta, { studentName:C.n, theme:besoinTxt(C, C.prio) });
-  }  /* « pourquoi ce choix » : un paragraphe que l'élève écrit lui-même dans BadSitu */
+    /* « pourquoi ce choix » : un paragraphe que l'élève écrit lui-même dans BadSitu ; on lui rend le sien */
+    if (!isProf() && quoi) { s.meta.themeWhy = (sit && sit.why) || C.why || ''; s.situations = []; s.currentSituationIndex = 0; } }
   if (sit) {
     const copy = propre(sit); copy._bqd = quoi || 'voir';
     let i = quoi && quoi !== 'new' ? s.situations.findIndex(x => x && x._bqd === quoi) : -1;
@@ -480,39 +481,45 @@ function kpiRow(st, O){
   return `<div class="kpis"><div class="kpi"><b>${st.n}</b><span>🏸 frappes</span></div><div class="kpi"><b>${st.esp}%</b><span>📐 espace${O ? ' (moyenne des matchs)' : ' valorisé'}</span></div>
     <div class="kpi"><b>${pct(st.A, st.n)}%</b><span>↘ offensif</span></div><div class="kpi"><b>${pct(st.out + st.net, st.n)}%</b><span>✖ fautes directes</span></div></div>`;
 }
-/* situation écrite dans BadSitu mais pas encore enregistrée dans la fiche (l'élève doit l'enregistrer lui-même) */
-function enAttente(C){
-  if (isProf() || !C || !C.bsOpen) return false;
-  const st = bsState(), s = bsCurrent();
-  if (bsVide(s) || !st || normName(st.meta && st.meta.studentName) !== normName(C.n)) return false;
-  if (C.bsOpen === 'new') return !(s._bqd && s._bqd !== 'new') && !C.sits.some(x => memeSit(x.data, s));
-  const S = sitOf(C, C.bsOpen); return !!S && !(s._bqd && s._bqd !== S.id && s._bqd !== 'new') && !memeSit(S.data, s);
-}
-/* l'élève enregistre (bouton « 💾 Enregistrer » de BadSitu ou de sa fiche) : sa situation entre (ou se met à jour) dans sa fiche.
-   Écrire dans BadSitu ne suffit pas : rien n'entre dans la fiche sans cet enregistrement. */
-function autoJoin(C){
-  if (isProf() || !C || !C.bsOpen) return;
-  const st = bsState(), s = bsCurrent();
-  if (bsVide(s) || !st || normName(st.meta && st.meta.studentName) !== normName(C.n)) return;
-  if (C.bsOpen === 'new') {
-    if ((s._bqd && s._bqd !== 'new') || C.sits.some(x => memeSit(x.data, s))) return;
-    const S = { id:newId(), data:propre(s), d:new Date().toISOString(), u:Date.now(), env:null, real:[], journal:{}, prof:{} };
-    C.sits.push(S); C.bsOpen = S.id; C.u = Date.now(); save();
-    setTimeout(() => toast('📎 Ta situation est enregistrée dans ta fiche'), 50); return;
-  }
-  const S = sitOf(C, C.bsOpen); if (!S) return;
-  if (s._bqd && s._bqd !== S.id && s._bqd !== 'new') return;
-  if (memeSit(S.data, s)) return;
-  S.data = propre(s); S.u = Date.now(); S.env = null; C.u = Date.now(); save();
-  setTimeout(() => toast('📎 Ta situation est mise à jour dans ta fiche'), 50);
+/* situation(s) écrite(s) dans BadSitu mais pas encore enregistrée(s) dans la fiche (l'élève doit l'enregistrer lui-même) */
+const enAttente = C => autoJoin(C, true) > 0;
+/* l'élève enregistre (bouton « 💾 Enregistrer » de BadSitu ou de sa fiche) : TOUTES ses situations de la séance BadSitu
+   (la première et celles ajoutées par « ➕ Ajouter une nouvelle situation ») entrent ou se mettent à jour dans sa fiche,
+   avec son paragraphe « Pourquoi ce choix ? ». Écrire dans BadSitu ne suffit pas : rien n'entre sans cet enregistrement.
+   essai = true : on compte seulement ce qui changerait. */
+function autoJoin(C, essai){
+  if (isProf() || !C || !C.bsOpen) return 0;
+  const st = bsState();
+  if (!st || !Array.isArray(st.situations) || normName(st.meta && st.meta.studentName) !== normName(C.n)) return 0;
+  const why = String((st.meta && st.meta.themeWhy) || '').trim(), cur = st.currentSituationIndex || 0;
+  let n = 0, m = 0;
+  st.situations.forEach((s, i) => {
+    if (bsVide(s)) return;
+    const tag = s._bqd || (s.ajoutee ? 'new' : i === cur ? C.bsOpen : null);   // situation prise dans la banque : celle en cours
+    if (!tag || tag === 'voir') return;
+    const data = propre(s); delete data.ajoutee; if (why) data.why = why;
+    if (tag === 'new') { if (C.sits.some(x => memeSit(x.data, data))) return; n++; if (essai) return;
+      const S = { id:newId(), data, d:new Date().toISOString(), u:Date.now(), env:null, real:[], journal:{}, prof:{} };
+      C.sits.push(S); s._bqd = S.id; if (i === cur) C.bsOpen = S.id; return; }
+    const S = sitOf(C, tag); if (!S || memeSit(S.data, data)) return; m++; if (essai) return;
+    S.data = data; S.u = Date.now(); S.env = null;
+  });
+  if (essai || !(n + m)) return n + m;
+  if (why) C.why = why;
+  C.u = Date.now(); save(); try { ecrire(MOD.badsitu.cle, st); } catch(e){}
+  setTimeout(() => toast(n ? `📎 ${n > 1 ? n + ' situations enregistrées' : 'Ta situation est enregistrée'} dans ta fiche` : '📎 Ta fiche est mise à jour'), 50);
+  return n + m;
 }
 /* bouton « J'ai fini » de BadSitu (pont.js) */
 /* « ✕ Annuler » dans BadSitu : rien n'entre dans la fiche, le brouillon d'une nouvelle situation est retiré de BadSitu */
 window.annulerSituation = function(){
   const C = curCarnet(), st = bsState();
   if (st && Array.isArray(st.situations)) { const i = st.currentSituationIndex || 0, s = st.situations[i];
-    if (s && s._bqd === 'new') { st.situations.splice(i, 1); if (!st.situations.length) st.situations.push(bsEmpty()); st.currentSituationIndex = Math.max(0, i - 1); }
-    else if (s && C && s._bqd && sitOf(C, s._bqd)) st.situations[i] = Object.assign(propre(sitOf(C, s._bqd).data), { _bqd:s._bqd });   // on remet la version enregistrée
+    /* les brouillons (nouvelle situation et situations ajoutées) sont retirés, les situations déjà rangées reprennent leur version enregistrée */
+    st.situations = st.situations.filter(x => x && x._bqd !== 'new' && !(x.ajoutee && !x._bqd))
+      .map(x => C && x._bqd && sitOf(C, x._bqd) ? Object.assign(propre(sitOf(C, x._bqd).data), { _bqd:x._bqd }) : x);
+    if (!st.situations.length) st.situations.push(bsEmpty());
+    st.currentSituationIndex = Math.min(i, st.situations.length - 1);
     try { ecrire(MOD.badsitu.cle, st); } catch(e){} }
   if (C) { C.bsOpen = null; save(); }
   staleMod('badsitu'); UI.view = C ? 'carnet' : 'home'; retourFiche(); toast('Situation abandonnée : rien n\'a changé dans ta fiche');
@@ -561,11 +568,13 @@ function viewFiche(C){
     ${sug.length ? `<p class="muted">Le nuage de points repère : ${sug.slice(0, 4).map(id => esc(besoinTxt(C, id))).join(' · ')}</p>` : ''}
     ${(C.depasses || []).length ? `<div class="depasses"><b>🏅 Besoins dépassés</b>${C.depasses.map(x => `<span class="dep">✓ ${esc(x.txt)} <small>le ${fdate(x.d)}</small></span>`).join('')}</div>` : ''}
     ${prof ? '' : `<div class="btn-row"><button class="btn primary keep-txt" data-action="needs">🧭 ${B.length ? 'Changer' : 'Choisir'} mes besoins</button></div>`}</section>`;
-  const att = enAttente(C) ? `<div class="attente"><b>⚠️ Ta situation « ${esc(bsCurrent().title || 'sans titre')} » n'est pas enregistrée.</b><span>Elle ne compte pas tant que tu ne l'as pas enregistrée dans ta fiche.</span>
+  const att = enAttente(C) ? `<div class="attente"><b>⚠️ Ce que tu as écrit dans BadSitu n'est pas encore enregistré.</b><span>Elle ne compte pas tant que tu ne l'as pas enregistrée dans ta fiche.</span>
       <div class="btn-row"><button class="btn primary keep-txt" data-action="saveBs">💾 Enregistrer dans ma fiche</button><button class="btn keep-txt" data-action="tab" data-k="badsitu">✏️ Continuer dans BadSitu</button></div></div>` : '';
   const sitsC = `<section class="card f-sit"><h2>✏️ Mes situations ${C.sits.length ? `<small>${C.sits.length}</small>` : ''}</h2>${att}
+    ${prof ? '' : `<div class="btn-row"><button class="btn primary keep-txt" data-action="newSit">✏️ Utiliser BadSitu pour créer une situation</button><button class="btn green keep-txt" data-action="ficheSave" ${C.sits.length || enAttente(C) ? '' : 'disabled'}>💾 Enregistrer ma fiche</button></div>
+      <p class="muted">« Enregistrer ma fiche » range tes situations dans ta fiche et prépare le PDF à rendre sur Pronote.</p>`}
     ${C.sits.length ? C.sits.slice().reverse().map(S => sitBloc(C, S, prof)).join('') : `<p class="muted">${prof ? 'Pas encore de situation reçue.' : 'Écris dans BadSitu une situation qui travaille ton besoin.'}</p>`}
-    <div class="btn-row"><button class="btn ${C.sits.length ? '' : 'primary'} keep-txt" data-action="newSit">➕ Nouvelle situation</button>${prof ? '' : openPdfBtn()}</div></section>`;
+    ${prof ? `<div class="btn-row"><button class="btn keep-txt" data-action="newSit">➕ Nouvelle situation</button></div>` : ''}</section>`;
   const obsC = `<section class="card f-obs"><h2>🔍 Mon nuage de points ${O.length ? `<small>${O.length}</small>` : ''}</h2>
     ${O.length ? `${kpiRow(st, O)}<div class="obs-grid">${O.slice().reverse().map(obsFig).join('')}</div>${obsLegende}${progres(C, O)}`
       : `<p class="muted">${prof ? 'Aucune observation de cet élève sur cette tablette.' : 'Pas encore d\'observation : touche « Me faire observer » avant ton match ; ton observateur met son nom et touche le terrain là où tes volants arrivent.'}</p>`}</section>`;
@@ -1223,14 +1232,16 @@ async function captureSituation(sit){
   } catch(e) { console.warn('Capture du terrain impossible', e); return null; }
   finally { fr.remove(); if (avant == null) localStorage.removeItem(key); else localStorage.setItem(key, avant); }
 }
+/* S = une situation ; S = null : toute la fiche (« 💾 Enregistrer ma fiche » de l'élève), une page par situation */
 async function rendrePDF(C, S){
-  if (!C || !S) return;
+  if (!C || (S === undefined)) return;
+  const LS = S ? [S] : C.sits.slice(); if (!LS.length) return;
   if (!window.jspdf) return toast('⚠️ Outil PDF absent : recharge l\'appli avec une connexion');
-  const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' }), W = 210, M = 16, s = S.data, P = S.prof || {};
+  const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' }), W = 210, M = 16;
   const ascii = t => String(t || '').replace(/[’]/g, "'").replace(/[«»]/g, '"').replace(/[–—]/g, '-').replace(/[^\x20-\xFF\n]/g, '');
   let y = 0;
   doc.setFillColor(0, 0, 145); doc.rect(0, 0, W, 26, 'F');
-  doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.text('Badminton - Ma situation d\'entraînement', M, 12);
+  doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.text(S ? 'Badminton - Ma situation d\'entraînement' : 'Badminton - Ma fiche d\'entraînement', M, 12);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text(ascii(`${C.n}${C.c ? '  -  ' + C.c : ''}  -  rendu le ${new Date().toLocaleDateString('fr-FR')}`), M, 20);
   doc.setTextColor(10, 22, 51); y = 36;
   const bloc = (titre, txt, size = 11) => { if (!txt) return; doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(0, 0, 145); doc.text(ascii(titre), M, y); y += 6;
@@ -1238,23 +1249,28 @@ async function rendrePDF(C, S){
     const L = doc.splitTextToSize(ascii(txt), W - 2 * M); if (y + L.length * 5.2 > 280) { doc.addPage(); y = 20; } doc.text(L, M, y); y += L.length * 5.2 + 5; };
   const B = C.bes.filter(id => besoinTxt(C, id));
   bloc(B.length > 1 ? 'Mes besoins' : 'Mon besoin', B.map(id => (id === C.prio && B.length > 1 ? '* ' : '- ') + besoinTxt(C, id) + ((FAM[besoinFam(C, id)] || {}).nom ? `  (${FAM[besoinFam(C, id)].nom})` : '') + (id === C.prio && B.length > 1 ? '  - prioritaire' : '')).join('\n'), 12);
-  doc.setDrawColor(31, 141, 107); doc.setLineWidth(.6); doc.line(M, y - 2, W - M, y - 2); y += 4;
-  bloc('Titre de la situation', s.title || 'Situation sans titre', 13);
-  bloc('Forme de travail', (FORMES[s.workKey] || s.workKey || '') + ((s.shots || []).length ? `  -  ${s.shots.length} frappes` : ''));
+  const why = (LS.find(x => x.data && x.data.why) || {}).data; if (why) bloc('Pourquoi ce choix ?', why.why);
   toast('📄 Préparation du PDF…', 4000);
-  const img = await captureSituation((P.sitc && !isProf()) ? P.sitc : s);
-  if (img) { const h = (W - 2 * M) * 840 / 1500; if (y + h > 282) { doc.addPage(); y = 20; }
-    doc.addImage(img, 'JPEG', M, y, W - 2 * M, h); doc.setDrawColor(200, 210, 224); doc.setLineWidth(.3); doc.rect(M, y, W - 2 * M, h); y += h + 7; }
-  bloc('But', s.goal); bloc('Dispositif et consignes', s.deviceText); bloc('Critère de réussite', s.success);
-  if ((S.real || []).length) bloc('Mes séances', S.real.map(d => { const e = (S.journal || {})[d] || {}, Rr = REUSSITE[e.r];
-    return `- ${fdate(d)}${Rr ? ' : ' + Rr.t : ''}${e.res ? ' (' + e.res + ')' : ''}${e.t ? ' - ' + e.t : ''}`; }).join('\n'));
-  if (P.corr) bloc('Corrections du professeur', P.corr);
+  for (let k = 0; k < LS.length; k++) {
+    const X = LS[k], s = X.data, P = X.prof || {};
+    if (k) { doc.addPage(); y = 20; }
+    doc.setDrawColor(31, 141, 107); doc.setLineWidth(.6); doc.line(M, y - 2, W - M, y - 2); y += 4;
+    bloc(LS.length > 1 ? `Situation ${k + 1} : titre` : 'Titre de la situation', s.title || 'Situation sans titre', 13);
+    bloc('Forme de travail', (FORMES[s.workKey] || s.workKey || '') + ((s.shots || []).length ? `  -  ${s.shots.length} frappes` : ''));
+    const img = await captureSituation((P.sitc && !isProf()) ? P.sitc : s);
+    if (img) { const h = (W - 2 * M) * 840 / 1500; if (y + h > 282) { doc.addPage(); y = 20; }
+      doc.addImage(img, 'JPEG', M, y, W - 2 * M, h); doc.setDrawColor(200, 210, 224); doc.setLineWidth(.3); doc.rect(M, y, W - 2 * M, h); y += h + 7; }
+    bloc('But', s.goal); bloc('Dispositif et consignes', s.deviceText); bloc('Critère de réussite', s.success);
+    if ((X.real || []).length) bloc('Mes séances', X.real.map(d => { const e = (X.journal || {})[d] || {}, Rr = REUSSITE[e.r];
+      return `- ${fdate(d)}${Rr ? ' : ' + Rr.t : ''}${e.res ? ' (' + e.res + ')' : ''}${e.t ? ' - ' + e.t : ''}`; }).join('\n'));
+    if (P.corr) bloc('Corrections du professeur', P.corr);
+  }
   doc.setFontSize(9); doc.setTextColor(91, 100, 120);
-  doc.setPage(1); doc.text(ascii('Fichier à rendre dans Pronote (Travail à faire). Ta fiche complète est dans ce PDF : dans l\'appli Badminton, « Ouvrir mon PDF » la fait revivre.'), M, 290, { maxWidth:W - 2 * M });
+  doc.setPage(1); doc.text(ascii('Fichier à rendre dans Pronote (Travail à faire). Ta fiche complète est dans ce PDF : dans l\'appli Badminton, le bouton « Charger le PDF » de l\'accueil la fait revivre.'), M, 290, { maxWidth:W - 2 * M });
   const payload = await encodePacket({ t:'C', app:CFG.id, list:[packCarnet(C)] });
   doc.setProperties({ title:ascii(`Situation badminton - ${C.n}`), subject:'Badminton - fiche de l\'élève', author:ascii(C.n), creator:'Badminton (N\'EPS)', keywords:PDF_TAG + payload });
-  const name = `situation-badminton-${normName(C.n).replace(/[^a-z0-9]+/g, '-')}${C.sits.length > 1 ? '-' + (C.sits.indexOf(S) + 1) : ''}.pdf`;
-  const blob = doc.output('blob'), fini = () => { S.env = new Date().toISOString(); C.u = Date.now(); save(); render(); };
+  const name = `${S ? 'situation' : 'fiche'}-badminton-${normName(C.n).replace(/[^a-z0-9]+/g, '-')}${S && C.sits.length > 1 ? '-' + (C.sits.indexOf(S) + 1) : ''}.pdf`;
+  const blob = doc.output('blob'), fini = () => { const now = new Date().toISOString(); LS.forEach(X => X.env = now); C.u = Date.now(); save(); render(); };
   try { const f = new File([blob], name, { type:'application/pdf' });
     if (navigator.canShare && navigator.canShare({ files:[f] }) && matchMedia('(pointer:coarse)').matches) { await navigator.share({ files:[f], title:name }); return fini(); } } catch(e) { if (e && e.name === 'AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
@@ -1432,8 +1448,12 @@ const ACT = {
   /* nuage de points avec le nom de l'élève déjà rempli (pont.js) ; l'observateur choisit le sien */
   observer: () => { const C = curCarnet(); if (C) sessionStorage.setItem('bqd_joueur', JSON.stringify({ n:C.n, c:C.c, t:Date.now() })); staleMod('nuage'); showTab('nuage'); },
   newSit: () => { const C = curCarnet(); if (!isProf() && !C.bes.filter(id => besoinTxt(C, id)).length) { toast('🧭 Identifie d\'abord tes besoins (sous ton nuage de points)', 4000); return ACT.needs(); }
+    if (!isProf()) autoJoin(C);   /* rien de ce qui a été écrit ne se perd */
     openBadSitu(C, bsEmpty(), isProf() ? null : 'new'); },
-  openSit: el => { const C = curCarnet(), S = sitOf(C, el.dataset.id); if (S) openBadSitu(C, S.data, S.id); },
+  ficheSave: () => { const C = curCarnet(); if (!C) return; autoJoin(C);
+    if (!C.sits.length) return toast('✏️ Crée d\'abord ta situation avec BadSitu', 4000);
+    render(); rendrePDF(C, null); },
+  openSit: el => { const C = curCarnet(), S = sitOf(C, el.dataset.id); if (!S) return; if (!isProf()) autoJoin(C); openBadSitu(C, S.data, S.id); },
   openSitc: el => { const C = curCarnet(), S = sitOf(C, el.dataset.id); if (S && S.prof && S.prof.sitc) openBadSitu(C, S.prof.sitc, null); },
   send: el => { UI.sit = el.dataset.id; go('send'); },
   sentOk: () => { const C = curCarnet(), S = sitOf(C, UI.sit), now = new Date().toISOString(); (S ? [S] : C.sits.filter(x => !x.env)).forEach(x => x.env = now); C.u = Date.now(); save(); go('carnet'); },
