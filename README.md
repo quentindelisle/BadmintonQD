@@ -32,6 +32,8 @@ L'élève touche son prénom (« Prénom I. ») dans la liste du groupe et ouvre
 - **Maîtrise Observateur** (Elobad, +2 ELO comme l'arbitrage) : donnée automatiquement à l'observateur pour chaque observation terminée (🏁). Si l'observation est supprimée ou l'observateur changé, la maîtrise suit.
 - Les modules s'ouvrent depuis les tuiles de l'accueil (le bandeau bleu ne garde que 🏠 Accueil et le groupe actif).
 - **📄 Fichier pour la maison** (en-tête des fiches) : un seul PDF pour la classe, à déposer sur Pronote. À la maison, l'élève touche « 📂 Continuer avec mon PDF », choisit ce fichier puis son prénom : seule sa fiche entre dans l'appli (besoins, observations, situations et corrections, matchs Elobad ; jamais la note de pertinence).
+- **📅 Séance du jour** : appel (touche un élève : absent, en retard, dispensé), temps passé sur Elobad compté tout seul pendant que l'onglet Elobad est ouvert (modifiable), case « BadSitu demandé » avec la consigne, notes. Historique des séances et export tableur (absences par élève) ; les absences s'affichent sur les fiches.
+- Deux interfaces bien distinctes : bandeau violet et « 🧑‍🏫 Mode prof » pour l'enseignant, bandeau bleu et « 🧒 Mode élève » pour les élèves ; le bouton en haut à droite dit où il mène.
 - **📲 État du cycle** (QR qui défilent) : le groupe, les observations, la classe Elobad et ses matchs, les fiches avec les retours du prof (sans la note). Sur chaque tablette élève : « 📷 Recevoir l'état du cycle ».
 
 ## Où vivent les données (sans connexion, plusieurs tablettes)

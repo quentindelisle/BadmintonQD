@@ -229,3 +229,30 @@ body.in-module #frames{isolation:isolate}
 .sx-b.on.F{background:#C7357F;border-color:#C7357F;color:#fff}.sx-b.on.G{background:#2A6FDB;border-color:#2A6FDB;color:#fff}
 .obs-pop .op-st{max-height:calc(94vh - 60px);overflow-y:auto}
 .op-act{flex-wrap:wrap;gap:8px}.op-act .btn{padding:10px 14px;font-size:15px}
+/* séances (2.13) */
+.t-seance{background:#6B3FA0}
+.seance-grid{display:grid;grid-template-columns:3fr 2fr;gap:14px;align-items:start}
+.seance-grid .col{display:flex;flex-direction:column;gap:14px}
+.appel{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:10px 0}
+.ap-b{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;border-radius:16px;border:2px solid #9AD3B4;background:#EAF7F0;color:var(--ink);text-align:left;min-height:64px}
+.ap-b b{font-size:17px}.ap-b span{font-size:14px;font-weight:700}
+.ap-b.ok span{color:#1F8D6B}.ap-b.abs{border-color:#E1000F;background:#FDECEC}.ap-b.abs span{color:#C00}
+.ap-b.ret{border-color:#E0A100;background:#FFF6DA}.ap-b.ret span{color:#9A6B00}.ap-b.disp{border-color:#8A94A6;background:#EEF1F5}.ap-b.disp span{color:#555}
+.seance-v textarea{width:100%;border-radius:12px;border:2px solid #CBD3E1;padding:10px;font:inherit}
+.kpis.one{grid-template-columns:1fr}
+.tbl.seances td .abs{color:#C00;font-weight:700}
+@media (max-width:900px){ .seance-grid{grid-template-columns:1fr} }
+/* deux interfaces bien distinctes (2.13) : élève = vert et bleu, prof = violet et sable */
+#tabs .mode-pill{flex:none;align-self:center;border-radius:999px;padding:6px 14px;font-weight:900;font-size:15px;white-space:nowrap}
+body.mode-eleve #tabs .mode-pill{background:#9AD3B4;color:#0B3D2A}
+body.mode-prof #tabs{background:#4A1F7A}
+body.mode-prof #tabs .mode-pill{background:#FFC857;color:#3A1500}
+body.mode-prof{background:linear-gradient(160deg,#d9c8ef 0%,#ece3f6 45%,#f7f2ea 100%) fixed}
+body.mode-prof #topbar{box-shadow:inset 0 -5px 0 #FFC857,0 4px 18px rgba(40,0,80,.14)}
+body.mode-eleve #topbar{box-shadow:inset 0 -5px 0 #1F8D6B,0 4px 18px rgba(0,60,40,.12)}
+.role-tg{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:6px 14px;font-weight:800;font-size:15px;min-height:44px;border:2px solid}
+.role-tg.is-prof{background:#E9F6EF;border-color:#1F8D6B;color:#0B5E45}
+.role-tg.is-el{background:#F3ECFB;border-color:#4A1F7A;color:#4A1F7A}
+.role-tg .rt-a{font-size:22px;line-height:1}
+@media (max-width:700px){ .role-tg .rt-txt{display:none} #tabs .mode-pill{font-size:13px;padding:4px 10px} }
+.role-tg{height:auto;box-shadow:none}.role-tg .rt-a{opacity:1;display:inline}

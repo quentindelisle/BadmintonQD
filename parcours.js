@@ -361,6 +361,9 @@ function renderTabs(){
   el.innerHTML = L.map(t => `<button class="tab ${TAB.cur === t.k ? 'on' : ''}" data-action="tab" data-k="${t.k}" aria-label="${t.nom}"><span class="ico">${t.ico}</span><span class="tl">${t.nom}</span></button>`).join('')
     + (g ? `<button class="grp-pill" data-action="grpPick" title="Groupe actif (toucher pour changer)">👥 <b>${esc(g)}</b></button>` : '');
   el.hidden = !ROOT.role;
+  /* bandeau et fond de couleur différente selon le mode, avec son nom écrit à gauche */
+  document.body.classList.toggle('mode-prof', isProf()); document.body.classList.toggle('mode-eleve', !!ROOT.role && !isProf());
+  if (ROOT.role) el.insertAdjacentHTML('afterbegin', `<span class="mode-pill">${isProf() ? '🧑‍🏫 Mode prof' : '🧒 Mode élève'}</span>`);
 }
 function cadre(k){
   let f = $(`#frames iframe[data-k="${k}"]`);
@@ -373,6 +376,7 @@ function precharger(){ Object.keys(MOD).filter(k => k !== 'elobad' || isProf()).
 function showTab(k, reload, sansHisto){
   const avant = TAB.cur;
   TAB.cur = k; document.body.classList.toggle('in-module', k !== 'carnet');
+  chronoElo(avant, k);
   /* l'entrée d'historique de l'appli passe avant celles que le module ajoute lui-même */
   if (!sansHisto && avant !== k) histo();
   if (k !== 'carnet') {
@@ -397,7 +401,8 @@ const homeBtn = () => icoBtn('⌂', 'Accueil', 'data-action="go" data-view="home
 function roleSwitch(){
   if (!ROOT.role) return '';
   const p = isProf();
-  return `<button class="role-tg ${p ? 'is-prof' : 'is-el'}" data-action="swRole" aria-label="${p ? 'Passer en mode élève' : 'Passer en mode prof'}" title="${p ? 'Mode élève' : 'Mode prof'}"><span class="rt-a">${p ? '🧑‍🏫' : '🧒'}</span><span class="rt-arrow">➜</span><span class="rt-b">${p ? '🧒' : '🧑‍🏫'}</span></button>`;
+  /* bouton explicite : il dit où l'on va (demande de Quentin : bien distinguer les deux interfaces) */
+  return `<button class="role-tg ${p ? 'is-prof' : 'is-el'}" data-action="swRole" aria-label="${p ? 'Passer en mode élève' : 'Passer en mode prof'}" title="${p ? 'Passer en mode élève' : 'Passer en mode prof (code)'}"><span class="rt-a">${p ? '🧒' : '🧑‍🏫'}</span><span class="rt-txt">${p ? 'Passer en mode élève' : 'Mode prof'}</span></button>`;
 }
 function setTop(main, sub, right = ''){ $('#tb-main').textContent = main; $('#tb-sub').textContent = sub || ''; $('#tb-right').innerHTML = right + roleSwitch(); }
 function go(view, o = {}, sansHisto){ const avant = UI.view + '|' + UI.key; Object.assign(UI, o); UI.view = view;
@@ -416,7 +421,7 @@ function render(){
   if (isProf()) try { primesObservateurs(); } catch(e){ console.warn(e); }
   if (!ROOT.role) { setTop(CFG.name, CFG.sub); m.innerHTML = viewRole(); renderTabs(); return; }
   const prof = isProf();
-  const elViews = ['home', 'carnet', 'elo', 'send', 'receive'], profViews = ['home', 'carnet', 'elo', 'pRecup', 'pCycle', 'pReglages', 'pClasses'];
+  const elViews = ['home', 'carnet', 'elo', 'send', 'receive'], profViews = ['home', 'carnet', 'elo', 'pRecup', 'pCycle', 'pReglages', 'pClasses', 'pSeances', 'pSeance'];
   if (!(prof ? profViews : elViews).includes(v)) v = UI.view = 'home';
   if ((v === 'carnet' || v === 'elo') && !curCarnet()) v = UI.view = 'home';
   const C = curCarnet(), retour = icoBtn('↩', 'Retour à la fiche', 'data-action="go" data-view="carnet"');
@@ -428,6 +433,9 @@ function render(){
   else if (v === 'pRecup') { setTop('📥 Récupérer les fiches', 'QR des tablettes élèves', homeBtn()); m.innerHTML = `<div class="card"><p class="muted">Scanne les QR des tablettes élèves les uns après les autres : fiches (📤 sous une situation) et observations du nuage de points (📤 Envoyer dans le nuage).</p><div id="recup-list"></div></div><div id="scan-area"></div>`; afterRecup(); }
   else if (v === 'pCycle') { setTop('📲 État du cycle', 'Pour les tablettes élèves (sans les notes de pertinence)', homeBtn()); m.innerHTML = viewCycle(); afterCycle(); }
   else if (v === 'pReglages') { setTop('⚙️ Réglages', '', homeBtn()); m.innerHTML = viewReglages(); }
+  else if (v === 'pSeances') { setTop('📅 Séances', groupeActif() ? 'Groupe ' + groupeActif() : '', homeBtn()); m.innerHTML = viewSeances(); }
+  else if (v === 'pSeance') { const S = seanceCour(); if (!S) { UI.view = 'pSeances'; return render(); }
+    setTop('📅 Séance du ' + fdate(S.d), 'Groupe ' + S.g, icoBtn('↩', 'Toutes les séances', 'data-action="go" data-view="pSeances"')); m.innerHTML = viewSeance(S); }
   else if (v === 'pClasses') { setTop('👥 Groupes', 'Importés une fois, valables partout (fiches, nuage de points, BadSitu, Elobad)', homeBtn()); m.innerHTML = viewClasses(); }
   renderTabs();
 }
@@ -907,13 +915,14 @@ function viewProfHome(){
   const fiche = (n, l) => { const C = carnet(c, n, false), O = obsOf(C || { c, n }).length, E = C ? eloOf(C) : eloOf({ c, n }), k = C ? aCorriger(C) : 0;
     return `<button class="eleve-card ${k ? 'todo' : ''}" data-action="openCarnet" data-c="${esc(c)}" data-n="${esc(n)}"><b>${esc(l)}</b><span class="ec-n">${esc(n)}</span>
       <span class="ec-b">${C && C.prio ? '★ ' + esc(besoinTxt(C, C.prio)) : '<i>pas de besoin</i>'}</span>
-      <span class="ec-k"><span title="Observations">🔍 ${O}</span><span title="Situations">✏️ ${C ? C.sits.length : 0}${k ? ` <em>${k} à corriger</em>` : ''}</span><span title="ELO">🏆 ${E ? E.elo : '–'}</span></span></button>`; };
+      <span class="ec-k">${absences(c, n) ? `<span title="Absences">🚫 ${absences(c, n)}</span>` : ''}<span title="Observations">🔍 ${O}</span><span title="Situations">✏️ ${C ? C.sits.length : 0}${k ? ` <em>${k} à corriger</em>` : ''}</span><span title="ELO">🏆 ${E ? E.elo : '–'}</span></span></button>`; };
   return `<div class="wide">
     <div class="tiles">
       ${T('🏆', 'Elobad', 'Lancer le tournoi', 'data-action="tab" data-k="elobad"', 't-elobad')}
       ${T('✏️', 'BadSitu', 'Voir une situation d\'élève ou en projeter une', 'data-action="tab" data-k="badsitu"', 't-badsitu')}
       ${T('🔍', 'Nuage de points', 'Observations et statistiques', 'data-action="tab" data-k="nuage"', 't-nuage')}
-      ${T('📲', 'État du cycle', 'Envoyer aux tablettes par QR', 'data-action="go" data-view="pCycle"', 't-cycle')}</div>
+      ${T('📲', 'État du cycle', 'Envoyer aux tablettes par QR', 'data-action="go" data-view="pCycle"', 't-cycle')}
+      ${T('📅', 'Séance du jour', 'Appel, temps Elobad, BadSitu', 'data-action="seanceJour"', 't-seance')}</div>
     ${A.length ? `<div class="card ranger"><h3>⚠️ ${A.length} travail${A.length > 1 ? 'x' : ''} à ranger</h3><p class="muted">Le nom tapé ne correspond à aucun élève de tes groupes : touche le travail et choisis l'élève.</p>
       <div class="names">${A.map(C => `<button class="name-btn" data-action="ranger" data-c="${esc(C.c)}" data-n="${esc(C.n)}">« ${esc(C.n)} »<small>${esc(C.c || 'sans groupe')}${C.sits.length ? ' · ' + esc(C.sits[C.sits.length - 1].data.title || 'situation') : ''}</small></button>`).join('')}</div></div>` : ''}
     <div class="card"><div class="card-h"><h2>📋 Fiches des élèves${c ? ` · ${esc(c)}` : ''}</h2>${c ? `<button class="btn keep-txt" data-action="editEleves" data-c="${esc(c)}">✎ Modifier la liste</button><button class="btn keep-txt" data-action="pdfClasse" data-c="${esc(c)}" ${L.length ? '' : 'disabled'}>📄 Fichier pour la maison</button>` : ''}${aCorr ? `<span class="pill-todo">✎ ${aCorr} situation${aCorr > 1 ? 's' : ''} à corriger</span>` : ''}${grpChips()}</div>
@@ -926,6 +935,81 @@ function viewProfHome(){
       <button class="menu-btn" data-action="exportCsv" ${all.length ? '' : 'disabled'}><span class="ico">📄</span>Export tableur</button>
       <button class="menu-btn" data-action="go" data-view="pReglages"><span class="ico">⚙️</span>Réglages</button></div>
     ${backupReminder()}</div>`;
+}
+/* ---------------- Séances : appel, temps passé sur Elobad, BadSitu demandé (demande de Quentin) ----------------
+   Une séance par groupe et par jour. Le temps Elobad se compte tout seul : il court tant que l'onglet Elobad
+   est affiché en mode prof (la séance du jour est créée à ce moment-là si besoin) ; il reste modifiable. */
+const jour = (d = new Date()) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+const APPEL = { P:{ t:'Présent', i:'✓', c:'ok' }, A:{ t:'Absent', i:'✗', c:'abs' }, R:{ t:'En retard', i:'⏰', c:'ret' }, D:{ t:'Dispensé', i:'D', c:'disp' } };
+const APPEL_ORDRE = ['P', 'A', 'R', 'D'];
+function seances(g){ return Object.values(ROOT.seances || {}).filter(S => !g || S.g === g).sort((a, b) => b.d.localeCompare(a.d)); }
+function seanceDuJour(g, creer){
+  g = g || groupeActif(); if (!g) return null;
+  ROOT.seances = ROOT.seances || {};
+  let S = Object.values(ROOT.seances).find(x => x.g === g && x.d === jour());
+  if (!S && creer) { S = ROOT.seances['s' + Date.now().toString(36)] = { id:'s' + Date.now().toString(36), g, d:jour(), appel:{}, eloMs:0, bs:false, consigne:'', notes:'' }; save(); }
+  return S;
+}
+const seanceCour = () => (ROOT.seances || {})[UI.seance] || null;
+const absences = (g, n) => seances(g).filter(S => (S.appel || {})[normName(n)] === 'A').length;
+const minutes = ms => Math.round((ms || 0) / 60000);
+const CHRONO = { t0:0, id:null };
+function chronoStop(){ if (!CHRONO.t0) return; const S = (ROOT.seances || {})[CHRONO.id]; if (S) { S.eloMs = (S.eloMs || 0) + (Date.now() - CHRONO.t0); save(); } CHRONO.t0 = 0; CHRONO.id = null; }
+function chronoElo(avant, k){
+  if (avant === 'elobad' && k !== 'elobad') chronoStop();
+  if (k === 'elobad' && isProf() && !CHRONO.t0) { const S = seanceDuJour(null, true); if (S) { CHRONO.t0 = Date.now(); CHRONO.id = S.id; } }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) chronoStop(); else if (TAB.cur === 'elobad') chronoElo('', 'elobad'); });
+window.addEventListener('pagehide', chronoStop);
+function eloMsLive(S){ return (S.eloMs || 0) + (CHRONO.t0 && CHRONO.id === S.id ? Date.now() - CHRONO.t0 : 0); }
+function bilanSeance(S){
+  const L = eleves(S.g), A = S.appel || {}, cnt = k => L.filter(n => (A[normName(n)] || 'P') === k).length;
+  const sitsJour = L.filter(n => { const C = carnet(S.g, n, false); return C && C.sits.some(x => jour(x.d) === S.d); }).length;
+  const obsJour = Object.values(NUAGE().obs || {}).filter(o => (o.sh || []).length && String(o.d).slice(0, 10) === S.d && L.some(n => normName(n) === normName(o.j))).length;
+  return { n:L.length, P:cnt('P'), A:cnt('A'), R:cnt('R'), D:cnt('D'), sitsJour, obsJour, appelFait:Object.keys(A).length > 0 || !!S.appelOk };
+}
+function viewSeances(){
+  const g = groupeActif(); if (!g) return '<div class="card"><p>Importe d\'abord un groupe (👥 Groupes).</p></div>';
+  const L = seances(g), auj = seanceDuJour(g);
+  return `<div class="wide"><div class="card"><div class="card-h"><h2>📅 Séances · ${esc(g)}</h2>${grpChips()}</div>
+    <div class="btn-row"><button class="btn primary keep-txt" data-action="seanceJour">${auj ? '▶ Ouvrir la séance du jour' : '➕ Séance du jour'}</button>${L.length ? '<button class="btn keep-txt" data-action="exportSeances">📄 Export tableur</button>' : ''}</div>
+    ${L.length ? `<table class="tbl suivi seances"><thead><tr><th>Date</th><th>Appel</th><th>Elobad</th><th>BadSitu demandé</th><th>Situations écrites</th><th>Observations</th><th></th></tr></thead><tbody>${L.map(S => { const b = bilanSeance(S);
+      return `<tr><td><b>${fdate(S.d)}</b></td><td>${b.appelFait ? `${b.P + b.R} présent${b.P + b.R > 1 ? 's' : ''}${b.A ? ` · <span class="abs">${b.A} absent${b.A > 1 ? 's' : ''}</span>` : ''}${b.D ? ` · ${b.D} disp.` : ''}` : '<span class="muted">pas fait</span>'}</td>
+        <td>${minutes(eloMsLive(S))} min</td><td>${S.bs ? '✔ oui' : '—'}</td><td>${b.sitsJour}</td><td>${b.obsJour}</td>
+        <td><button class="btn keep-txt" data-action="openSeance" data-id="${esc(S.id)}">Ouvrir</button></td></tr>`; }).join('')}</tbody></table>`
+      : '<p class="muted">Pas encore de séance. La séance du jour se crée aussi toute seule quand tu ouvres Elobad.</p>'}</div></div>`;
+}
+function viewSeance(S){
+  const L = eleves(S.g), lab = courts(L), A = S.appel || {}, b = bilanSeance(S);
+  const ord = L.map((n, i) => [n, lab[i]]).sort((x, y) => x[1].localeCompare(y[1], 'fr'));
+  return `<div class="wide seance-v"><div class="seance-grid">
+    <section class="card"><div class="card-h"><h2>🙋 Appel</h2><span class="muted">${b.P + b.R} présent${b.P + b.R > 1 ? 's' : ''} · ${b.A} absent${b.A > 1 ? 's' : ''} · ${b.R} retard${b.R > 1 ? 's' : ''} · ${b.D} dispensé${b.D > 1 ? 's' : ''}</span></div>
+      <p class="muted">Tous présents au départ : touche un élève pour passer à absent, en retard, dispensé.</p>
+      <div class="appel">${ord.map(([n, l]) => { const v = A[normName(n)] || 'P', a = APPEL[v];
+        return `<button class="ap-b ${a.c}" data-action="appel" data-n="${esc(n)}"><b>${esc(l)}</b><span>${a.i} ${a.t}</span></button>`; }).join('')}</div>
+      <div class="btn-row"><button class="btn keep-txt ${b.appelFait ? '' : 'primary'}" data-action="appelOk">${b.appelFait ? '✔ Appel enregistré' : '✔ Valider l\'appel (tous présents)'}</button></div></section>
+    <div class="col">
+      <section class="card"><h2>🏆 Elobad</h2><div class="kpis one"><div class="kpi"><b>${minutes(eloMsLive(S))} min</b><span>passées sur Elobad${CHRONO.t0 && CHRONO.id === S.id ? ' (en cours)' : ''}</span></div></div>
+        <p class="muted">Compté tout seul quand l'onglet Elobad est ouvert pendant la séance.</p>
+        <div class="btn-row">${modLink('elobad', '▶ Ouvrir Elobad', 'primary')}<button class="btn keep-txt" data-action="eloMin">✎ Corriger le temps</button></div></section>
+      <section class="card"><h2>✏️ BadSitu</h2>
+        <label class="tg-row"><input type="checkbox" data-action="bsDemande" ${S.bs ? 'checked' : ''}> J'ai demandé aux élèves de remplir BadSitu</label>
+        ${S.bs ? `<textarea class="sc-consigne" placeholder="Consigne donnée (facultatif)" rows="2">${esc(S.consigne || '')}</textarea>` : ''}
+        <p class="muted">Aujourd'hui : ${b.sitsJour} élève${b.sitsJour > 1 ? 's ont' : ' a'} enregistré une situation · ${b.obsJour} observation${b.obsJour > 1 ? 's' : ''} au nuage de points.</p></section>
+      <section class="card"><h2>📝 Notes</h2><textarea class="sc-notes" rows="3" placeholder="Ce qui s'est passé, à reprendre la prochaine fois…">${esc(S.notes || '')}</textarea></section>
+      <div class="btn-row"><button class="btn red keep-txt" data-action="delSeance">🗑 Supprimer la séance</button></div>
+    </div></div></div>`;
+}
+function exportSeances(){
+  const g = groupeActif(), L = eleves(g), S = seances(g).slice().reverse();
+  const rows = [['Élève'].concat(S.map(x => fdate(x.d)), ['Absences', 'Retards', 'Dispenses'])];
+  L.forEach(n => { const v = S.map(x => (x.appel || {})[normName(n)] || 'P');
+    rows.push([n].concat(v.map(k => APPEL[k].t), [v.filter(k => k === 'A').length, v.filter(k => k === 'R').length, v.filter(k => k === 'D').length])); });
+  rows.push([]); rows.push(['Minutes Elobad'].concat(S.map(x => minutes(eloMsLive(x))))); rows.push(['BadSitu demandé'].concat(S.map(x => x.bs ? 'oui' : 'non')));
+  rows.push(['Consigne BadSitu'].concat(S.map(x => x.consigne || ''))); rows.push(['Notes'].concat(S.map(x => x.notes || '')));
+  const csv = '\ufeff' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }));
+  a.download = `seances-badminton-${normName(g).replace(/[^a-z0-9]+/g, '-')}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 /* ---------------- État du cycle : prof → tablettes élèves (QR E) ---------------- */
 function etatCycle(){
@@ -1320,6 +1404,17 @@ const ACT = {
   send: el => { UI.sit = el.dataset.id; go('send'); },
   sentOk: () => { const C = curCarnet(), S = sitOf(C, UI.sit), now = new Date().toISOString(); (S ? [S] : C.sits.filter(x => !x.env)).forEach(x => x.env = now); C.u = Date.now(); save(); go('carnet'); },
   pdfClasse: el => pdfClasse(el.dataset.c),
+  seanceJour: () => { const S = seanceDuJour(null, true); if (!S) { toast('Importe d\'abord un groupe (👥 Groupes)'); return; } UI.seance = S.id; if (TAB.cur !== 'carnet') showTab('carnet'); go('pSeance'); },
+  openSeance: el => { UI.seance = el.dataset.id; go('pSeance'); },
+  appel: el => { const S = seanceCour(); if (!S) return; const k = normName(el.dataset.n), v = (S.appel || {})[k] || 'P';
+    S.appel = S.appel || {}; S.appel[k] = APPEL_ORDRE[(APPEL_ORDRE.indexOf(v) + 1) % APPEL_ORDRE.length]; S.appelOk = true; save(); render(); },
+  appelOk: () => { const S = seanceCour(); if (!S) return; S.appelOk = true; S.appel = S.appel || {}; eleves(S.g).forEach(n => { const k = normName(n); if (!S.appel[k]) S.appel[k] = 'P'; }); save(); render(); toast('✔ Appel enregistré'); },
+  eloMin: async () => { const S = seanceCour(); if (!S) return; const v = await textBox('🏆 Minutes passées sur Elobad', String(minutes(eloMsLive(S)))); if (v == null) return;
+    const n = parseInt(String(v).replace(/[^0-9]/g, ''), 10); if (isNaN(n)) return; if (CHRONO.id === S.id) chronoStop(); S.eloMs = n * 60000; save(); render(); },
+  bsDemande: el => { const S = seanceCour(); if (!S) return; S.bs = el.checked; save(); render(); },
+  delSeance: async () => { const S = seanceCour(); if (!S || !(await confirmBox('🗑 Supprimer la séance', `Séance du ${fdate(S.d)} (appel, temps Elobad, notes) supprimée.`, 'Supprimer', true))) return;
+    if (CHRONO.id === S.id) { CHRONO.t0 = 0; CHRONO.id = null; } delete ROOT.seances[S.id]; save(); go('pSeances'); },
+  exportSeances: () => exportSeances(),
   pdf: el => { const C = curCarnet(); rendrePDF(C, sitOf(C, el.dataset.id)); },
   sendFile: async () => { const C = curCarnet(); await downloadJSON({ neps:'carnet', app:CFG.id, list:[packCarnet(C)] }, `fiche-${normName(C.n).replace(/ /g, '-')}.json`); },
   realise: el => { const C = curCarnet(), S = sitOf(C, el.dataset.id); if (!S) return; const today = new Date().toISOString().slice(0, 10);
@@ -1358,6 +1453,9 @@ document.addEventListener('click', e => {
   if (el.tagName === 'INPUT') return setTimeout(() => ACT[el.dataset.action] && ACT[el.dataset.action](el, e));
   const f = ACT[el.dataset.action]; if (f) f(el, e);
 });
+/* séance : consigne et notes gardées à la frappe */
+document.addEventListener('input', e => { const t = e.target, S = seanceCour(); if (!S) return;
+  if (t.classList.contains('sc-notes')) { S.notes = t.value; save(); } else if (t.classList.contains('sc-consigne')) { S.consigne = t.value; save(); } });
 document.addEventListener('change', async e => {
   const el = e.target;
   if (el.dataset.action === 'importTravaux' && el.files.length) { await importTravaux([...el.files]); el.value = ''; return; }
