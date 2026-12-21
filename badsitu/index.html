@@ -174,6 +174,8 @@
     .pf-step.active b { background:#1254cc; color:#fff; }
     .pf-step.done b { background:#16a34a; color:#fff; }
     .pf-step3 { cursor:default; }
+    .pf-step.locked { opacity:.38; pointer-events:none; }   /* pas à pas (élève) : on finit l'étape d'avant */
+    .pf-step.locked + .pf-order, .pf-step.locked + #rtShotsSlot { opacity:.38; pointer-events:none; }
     .pf-count { display:flex; align-items:center; gap:6px; }
     .pf-count button { width:24px; height:24px; border-radius:50%; border:1px solid rgba(18,84,204,.3); background:#fff; color:#1254cc; font-weight:800; cursor:pointer; }
     .pf-order { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
@@ -515,10 +517,11 @@
 
     <div class="tool-section pf-wizard" id="pfWizard" hidden>
       <div class="tool-label">Poste fixe · écrire la situation</div>
-      <button class="pf-step" id="pfStep1"><b>1</b><span>Zone du poste fixe<small id="pfStep1Info">touche une ou plusieurs cases voisines</small></span></button>
+      <button class="pf-step" id="pfStep0"><b>1</b><span><span class="step-eleve">Place l'élève qui travaille</span><small class="step-eleve-info">touche sa case</small></span></button>
+      <button class="pf-step" id="pfStep1"><b>2</b><span>Zone du poste fixe<small id="pfStep1Info">touche une ou plusieurs cases voisines</small></span></button>
       <div class="pf-order pf-who">Qui est en poste fixe ? <button id="pfWhoPartner" class="form-btn">Le partenaire</button><button id="pfWhoMe" class="form-btn">Moi (l'élève)</button></div>
-      <button class="pf-step" id="pfStep2"><b>2</b><span><span id="pfStep2Title">Zones visées chez l'élève</span><small id="pfStep2Info">touche les cases visées</small></span></button>
-      <div class="pf-step pf-step3"><b>3</b><span>Animation automatique
+      <button class="pf-step" id="pfStep2"><b>3</b><span><span id="pfStep2Title">Zones visées chez l'élève</span><small id="pfStep2Info">touche les cases visées</small></span></button>
+      <div class="pf-step pf-step3" id="pfStep3"><b>4</b><span>Animation automatique
         <small class="pf-count">Frappes : <button id="pfMinus" aria-label="Moins de frappes">−</button><output id="pfCount">10</output><button id="pfPlus" aria-label="Plus de frappes">+</button></small>
         <small class="pf-order">Difficulté : <button id="pfRoutine" class="form-btn">Routinier</button><button id="pfRandom" class="form-btn">Aléatoire</button></small></span></div>
       <button class="pf-play" id="pfPlay">▶ Lancer l'animation</button>
@@ -529,15 +532,24 @@
 
     <div class="tool-section pf-wizard" id="mvWizard" hidden>
       <div class="tool-label">Multivolant · écrire la situation</div>
-      <button class="pf-step" id="mvStep1"><b>1</b><span>Place du distributeur<small id="mvStep1Info">touche sa case</small></span></button>
-      <button class="pf-step" id="mvStep2"><b>2</b><span>Zones où il envoie (chez l'élève)<small id="mvStep2Info">touche les cases, ou « Tout terrain »</small></span></button>
+      <button class="pf-step" id="mvStep0"><b>1</b><span><span class="step-eleve">Place l'élève qui travaille</span><small class="step-eleve-info">touche sa case</small></span></button>
+      <button class="pf-step" id="mvStep1"><b>2</b><span>Place du distributeur<small id="mvStep1Info">touche sa case</small></span></button>
+      <button class="pf-step" id="mvStep2"><b>3</b><span>Zones où il envoie (chez l'élève)<small id="mvStep2Info">touche les cases, ou « Tout terrain »</small></span></button>
       <div class="pf-order"><button id="mvAll" class="form-btn">🌐 Tout terrain</button></div>
-      <button class="pf-step" id="mvStep3"><b>3</b><span>Zones visées par l'élève<small id="mvStep3Info">touche les cases chez le distributeur</small></span></button>
-      <div class="pf-step pf-step3"><b>4</b><span>Animation automatique
+      <button class="pf-step" id="mvStep3"><b>4</b><span>Zones visées par l'élève<small id="mvStep3Info">touche les cases chez le distributeur</small></span></button>
+      <div class="pf-step pf-step3" id="mvStep4"><b>5</b><span>Animation automatique
         <small class="pf-count">Volants : <button id="mvMinus" aria-label="Moins de volants">−</button><output id="mvCount">10</output><button id="mvPlus" aria-label="Plus de volants">+</button></small>
         <small class="pf-order">Difficulté : <button id="mvRoutine" class="form-btn">Routinier</button><button id="mvRandom" class="form-btn">Aléatoire</button></small></span></div>
       <button class="pf-play" id="mvPlay">▶ Lancer l'animation</button>
       <div class="pf-note">Le distributeur ne bouge pas et ne récupère aucun volant. Le coup de l'élève dépend de la zone qu'il vise.</div>
+    </div>
+
+    <div class="tool-section pf-wizard" id="rtWizard" hidden>
+      <div class="tool-label">Routine · écrire la situation</div>
+      <button class="pf-step" id="rtStep1"><b>1</b><span><span class="step-eleve">Place l'élève qui travaille</span><small id="rtStep1Info">touche sa case</small></span></button>
+      <button class="pf-step" id="rtStep2"><b>2</b><span>Place son partenaire<small id="rtStep2Info">touche sa case, dans l'autre camp</small></span></button>
+      <button class="pf-step" id="rtStep3"><b>3</b><span>Les frappes, dans l'ordre<small id="rtStep3Info">choisis le coup, puis touche la zone visée</small></span></button>
+      <div id="rtShotsSlot"></div>
     </div>
 
     <div class="tool-section pf-wizard" id="libreGuide" hidden>
@@ -561,7 +573,8 @@
 
     <div class="divider"></div>
 
-    <div class="tool-section">
+    <div id="shotHome"></div>
+    <div class="tool-section" id="shotSection">
       <div class="tool-label">Frappes</div>
       <div class="btn-row" id="shotButtons"></div>
       <div class="btn-row" style="margin-top:4px;">
@@ -652,22 +665,23 @@
   const importJsonInput = document.getElementById('importJsonInput');
   const situationNav = document.getElementById('situationNav');
 
+  /* ordre voulu par Quentin (grille 2 colonnes) : Routine | Poste fixe, Multivolant | Match à thème, Libre */
   const works = {
-    matchTheme: {
-      label: 'Match à thème',
-      help: `Opposition au cours de laquelle les joueurs doivent valoriser une zone, un coup, un enchaînement de coup qui apporte un bonus au score. On peut envisager du 2c1 ou du 1c1.`
-    },
     routine: {
       label: 'Routine',
       help: `Les deux joueurs réalisent un enchaînement de coups sans variation. Utile pour améliorer son déplacement en l'anticipant car le prochain coup est déjà prévu. La routine peut être sur 2, 3, 4 ou 5 frappes consécutives. Les frappes fixées se répètent à l'infini : le service ne compte que pour le tout premier geste, ensuite on repart de la trajectoire précédente.`
+    },
+    posteFixe: {
+      label: 'Poste fixe',
+      help: `Le partenaire se place dans une zone et lance les volants depuis cette zone pour créer une continuité pour celui qui travaille. Utile pour faire travailler l'atteinte d'une zone précise ou la réalisation d'un coup précis à partir de plusieurs endroits du terrain. Peut également servir pour améliorer le déplacement de celui qui travaille.`
     },
     multivolant: {
       label: 'Multivolant',
       help: `Le partenaire distribue plein de volants depuis sa place, sans jamais les récupérer : il ne bouge pas et enchaîne sur le lancer suivant, comme s'il servait partout sur le terrain. L'élève renvoie dans des zones visées ou libres. Utile pour travailler un coup précis, un ou plusieurs déplacements, le replacement. Possible de jouer sur l'intensité en enchaînant les lancers plus facilement.`
     },
-    posteFixe: {
-      label: 'Poste fixe',
-      help: `Le partenaire se place dans une zone et lance les volants depuis cette zone pour créer une continuité pour celui qui travaille. Utile pour faire travailler l'atteinte d'une zone précise ou la réalisation d'un coup précis à partir de plusieurs endroits du terrain. Peut également servir pour améliorer le déplacement de celui qui travaille.`
+    matchTheme: {
+      label: 'Match à thème',
+      help: `Opposition au cours de laquelle les joueurs doivent valoriser une zone, un coup, un enchaînement de coup qui apporte un bonus au score. On peut envisager du 2c1 ou du 1c1.`
     },
     libre: {
       label: 'Libre',
@@ -678,7 +692,7 @@
 
 
   const shots = {
-    service:      { label:'Service',       color:'#64748b', kind:'service' },
+    service:      { label:'Service',       color:'#166534', kind:'service' },   // vert foncé (demande Quentin)
     smash:        { label:'Smash',         color:'#22c55e', kind:'line' },
     amorti:       { label:'Amorti',        color:'#ec4899', kind:'drop' },
     degage:       { label:'Dégagé',        color:'#ef4444', kind:'clear' },
@@ -724,7 +738,7 @@
     }
   };
   { const s0 = state.situations[state.currentSituationIndex];
-    if (s0 && s0.workKey === 'multivolant' && !(s0.multi && s0.multi.post) && state.ui.activeMode === 'placement') state.ui.activeMode = 'mvPoste'; }
+    if (s0 && s0.workKey === 'multivolant' && !(s0.multi && s0.multi.post) && state.ui.activeMode === 'placement') state.ui.activeMode = s0.players[0]?.zoneId ? 'mvPoste' : 'eleveP'; }
   if (!state.ui.v3) { state.ui.view = '3d'; state.ui.camAz = -72; state.ui.camEl = 26; state.ui.v3 = true; }   // nouvelle mise en page : 3D vue de côté par défaut
 
   function createSituation() {
@@ -838,6 +852,11 @@
       F = F2;
     }
     s.shots = out;
+  }
+  function partnerSide(s) {
+    if (s.workKey === 'multivolant') { const m = s.multi; return m && m.post && zoneById[m.post] ? zoneById[m.post].side : null; }
+    if (s.workKey === 'posteFixe') { const z = s.players[1]?.zoneId && zoneById[s.players[1].zoneId]; return z ? z.side : null; }
+    return null;
   }
   function placeStudentOpposite(s) {
     const F = zoneById[s.players[1].zoneId];
@@ -1039,7 +1058,8 @@
   function getStudentFirstName() {
     const raw = (state.meta.studentName || studentName.value || '').trim();
     if (!raw) return 'Élève';
-    return raw.split(/\s+/)[0] || 'Élève';
+    if (state.meta.prenom) return state.meta.prenom;          // donné par l'appli Badminton
+    const w = raw.split(/\s+/); return w[w.length - 1] || 'Élève';   // « Nom Prénom » : le prénom est à la fin
   }
 
   // poste fixe tenu par l'élève : il apprend à viser des zones sans se déplacer, le partenaire se déplace
@@ -1238,9 +1258,10 @@
         { const prev = getSituation().workKey;                // passer en Libre : on repart d'un terrain sans les frappes générées par un assistant
           if (key === 'libre' && ['posteFixe', 'multivolant', 'matchTheme'].includes(prev)) getSituation().shots = []; }
         getSituation().workKey = key; getSituation().formeOk = true;
-        if (key === 'posteFixe') { const sp = getSituation(); pfData(sp); state.ui.activeMode = sp.players[1]?.zoneId ? 'pfCible' : 'pfPoste'; }
+        if (key === 'posteFixe') { const sp = getSituation(); pfData(sp); state.ui.activeMode = !sp.players[0]?.zoneId ? 'eleveP' : sp.players[1]?.zoneId ? 'pfCible' : 'pfPoste'; }
+        else if (key === 'routine') { const sp = getSituation(); state.ui.activeMode = sp.players[0]?.zoneId && sp.players[1]?.zoneId ? 'frappe' : 'placement'; state.ui.activePlayer = sp.players[0]?.zoneId ? 1 : 0; }
         else if (key === 'matchTheme') { const sp = getSituation(); mtData(sp); mtEnsurePlayers(sp); state.ui.activeMode = 'placement'; }
-        else if (key === 'multivolant') { const sp = getSituation(), m = mvData(sp); state.ui.activeMode = !m.post ? 'mvPoste' : (m.sends.length || m.all) ? 'mvCible' : 'mvEnvoi'; }
+        else if (key === 'multivolant') { const sp = getSituation(), m = mvData(sp); state.ui.activeMode = !sp.players[0]?.zoneId ? 'eleveP' : !m.post ? 'mvPoste' : (m.sends.length || m.all) ? 'mvCible' : 'mvEnvoi'; }
         else if (/^(pf|mv)/.test(state.ui.activeMode)) state.ui.activeMode = 'placement';
         workAdvice.value = val.help;
         if (workAdviceDisplay) workAdviceDisplay.textContent = val.help;
@@ -1260,14 +1281,39 @@
       playerButtons.appendChild(b);
     });
 
+    /* pas à pas (hors mode prof) : une étape s'ouvre quand la précédente est faite */
+    const pas = !document.body.classList.contains('mode-prof');
+    const etat = (el, active, done, lock) => { el.classList.toggle('active', !!active); el.classList.toggle('done', !active && !!done); el.classList.toggle('locked', pas && !!lock); };
+    { const sp = getSituation(), p0 = !!sp.players[0]?.zoneId, lab = getPlayerDisplayLabel(sp.players[0], 0);
+      document.querySelectorAll('.step-eleve').forEach(e => e.textContent = pfEleveFixe(sp) ? `Place ${lab} (celui qui se déplace)` : `Place ${lab}, l'élève qui travaille`);
+      document.querySelectorAll('.step-eleve-info').forEach(e => e.textContent = p0 ? 'placé ✓ (re-touche l\'étape pour le déplacer)' : 'touche sa case');
+      etat(document.getElementById('pfStep0'), state.ui.activeMode === 'eleveP', p0, false);
+      etat(document.getElementById('mvStep0'), state.ui.activeMode === 'eleveP', p0, false);
+      /* Routine : l'élève, son partenaire, puis les frappes dans l'ordre */
+      const rt = sp.workKey === 'routine', box = document.getElementById('rtWizard'), sec = document.getElementById('shotSection');
+      box.hidden = !rt;
+      const dest = rt ? document.getElementById('rtShotsSlot') : document.getElementById('shotHome');
+      if (rt) { if (sec.parentNode !== dest) dest.appendChild(sec); } else if (sec.previousElementSibling !== dest) dest.after(sec);
+      if (rt) { const p1 = !!sp.players[1]?.zoneId, n = sp.shots.length, m = state.ui.activeMode;
+        etat(document.getElementById('rtStep1'), m === 'placement' && state.ui.activePlayer === 0, p0, false);
+        etat(document.getElementById('rtStep2'), m === 'placement' && state.ui.activePlayer === 1, p1, !p0);
+        etat(document.getElementById('rtStep3'), m === 'frappe', n, !(p0 && p1));
+        document.querySelector('#rtStep1 .step-eleve').textContent = `Place ${lab}, l'élève qui travaille`;
+        document.getElementById('rtStep1Info').textContent = p0 ? 'placé ✓ (touche l\'étape pour le déplacer)' : 'touche sa case';
+        document.getElementById('rtStep2Info').textContent = p1 ? 'placé ✓ (touche l\'étape pour le déplacer)' : 'touche sa case, dans l\'autre camp';
+        document.getElementById('rtStep3Info').textContent = n ? `${n} frappe${n > 1 ? 's' : ''} ✓ · la suivante part de l'arrivée précédente` : 'choisis le coup (le service d\'abord), puis touche la zone de départ et la zone visée'; }
+    }
+
     /* Assistant poste fixe */
     { const sp = getSituation(), on = sp.workKey === 'posteFixe';
       pfWizard.hidden = !on;
       if (on) {
         const pf = pfData(sp);
         const placed = !!sp.players[1]?.zoneId, nT = pf.targets.length, nP = pf.posts.length;
-        pfStep1.className = 'pf-step' + (state.ui.activeMode === 'pfPoste' ? ' active' : placed ? ' done' : '');
-        pfStep2.className = 'pf-step' + (state.ui.activeMode === 'pfCible' ? ' active' : nT ? ' done' : '');
+        const p0 = !!sp.players[0]?.zoneId;
+        pfStep1.className = 'pf-step' + (state.ui.activeMode === 'pfPoste' ? ' active' : placed ? ' done' : '') + (pas && !p0 ? ' locked' : '');
+        pfStep2.className = 'pf-step' + (state.ui.activeMode === 'pfCible' ? ' active' : nT ? ' done' : '') + (pas && !placed ? ' locked' : '');
+        document.getElementById('pfStep3').classList.toggle('locked', pas && !nT);
         pfStep1Info.textContent = nP ? `${nP} case${nP > 1 ? 's' : ''} ✓ (cases voisines ; re-touche pour enlever)` : 'touche une ou plusieurs cases voisines';
         const me = pf.who === 'eleve';
         document.getElementById('pfWhoPartner').classList.toggle('active', !me);
@@ -1345,9 +1391,11 @@
       mvWizard.hidden = !on;
       if (on) {
         const m = mvData(sp), mode = state.ui.activeMode, nS = m.sends.length, nT = m.targets.length;
-        document.getElementById('mvStep1').className = 'pf-step' + (mode === 'mvPoste' ? ' active' : m.post ? ' done' : '');
-        document.getElementById('mvStep2').className = 'pf-step' + (mode === 'mvEnvoi' ? ' active' : (nS || m.all) ? ' done' : '');
-        document.getElementById('mvStep3').className = 'pf-step' + (mode === 'mvCible' ? ' active' : nT ? ' done' : '');
+        const p0 = !!sp.players[0]?.zoneId, lk = c => pas && c ? ' locked' : '';
+        document.getElementById('mvStep1').className = 'pf-step' + (mode === 'mvPoste' ? ' active' : m.post ? ' done' : '') + lk(!p0);
+        document.getElementById('mvStep2').className = 'pf-step' + (mode === 'mvEnvoi' ? ' active' : (nS || m.all) ? ' done' : '') + lk(!m.post);
+        document.getElementById('mvStep3').className = 'pf-step' + (mode === 'mvCible' ? ' active' : nT ? ' done' : '') + lk(!(nS || m.all));
+        document.getElementById('mvStep4').classList.toggle('locked', pas && !(nS || m.all));
         document.getElementById('mvStep1Info').textContent = m.post ? 'placé ✓ (touche une autre case pour le déplacer)' : 'touche sa case';
         document.getElementById('mvStep2Info').textContent = m.all ? 'tout le terrain de l\'élève ✓' : nS ? `${nS} zone${nS > 1 ? 's' : ''} ✓ (re-touche pour enlever)` : 'touche les cases, ou « Tout terrain »';
         document.getElementById('mvStep3Info').textContent = nT ? `${nT} zone${nT > 1 ? 's' : ''} ✓ (re-touche pour enlever)` : 'touche les cases (sinon : zones libres)';
@@ -2074,6 +2122,20 @@
 
   function onZoneClick(zoneId) {
     const s = getSituation();
+    /* pas à pas : on place d'abord l'élève qui travaille, puis celui qui le fait travailler */
+    if (state.ui.activeMode === 'eleveP') {
+      stopPlayback(false);
+      const z = zoneById[zoneId], F = partnerSide(s);
+      if (F && F === z.side) { state.ui.flashLabels.push({ text:'Choisis l\'autre camp que le partenaire', x:z.cx, y:z.cy-12, color:'#c62828', ts:Date.now() }); renderAll(); return; }
+      s.players[0].zoneId = zoneId;
+      if (s.workKey === 'multivolant') { const m = mvData(s); state.ui.activeMode = !m.post ? 'mvPoste' : (m.sends.length || m.all) ? 'mvCible' : 'mvEnvoi'; }
+      else if (s.workKey === 'posteFixe') state.ui.activeMode = s.players[1]?.zoneId ? 'pfCible' : 'pfPoste';
+      else state.ui.activeMode = 'placement';
+      saveState(); renderAll(); return;
+    }
+    if ((state.ui.activeMode === 'pfPoste' || state.ui.activeMode === 'mvPoste') && s.players[0]?.zoneId && zoneById[s.players[0].zoneId].side === zoneById[zoneId].side) {
+      const z = zoneById[zoneId]; state.ui.flashLabels.push({ text:'Il se place dans l\'autre camp que l\'élève', x:z.cx, y:z.cy-12, color:'#c62828', ts:Date.now() }); renderAll(); return;
+    }
     if (state.ui.activeMode === 'pfPoste' || state.ui.activeMode === 'pfCible') {
       stopPlayback(false);
       const pf = pfData(s);
@@ -2134,6 +2196,14 @@
     }
     if (state.ui.activeMode === 'placement') {
       stopPlayback(false);
+      if (s.workKey === 'routine' && state.ui.activePlayer < 2) {      // routine : l'élève, puis son partenaire en face, puis les frappes
+        const o = s.players[1 - state.ui.activePlayer]?.zoneId, z = zoneById[zoneId];
+        if (o && zoneById[o].side === z.side) { state.ui.flashLabels.push({ text:'Choisis l\'autre camp', x:z.cx, y:z.cy-12, color:'#c62828', ts:Date.now() }); renderAll(); return; }
+        s.players[state.ui.activePlayer].zoneId = zoneId;
+        if (state.ui.activePlayer === 0 && !s.players[1].zoneId) state.ui.activePlayer = 1;
+        else if (s.players[0].zoneId && s.players[1].zoneId && !s.shots.length) state.ui.activeMode = 'frappe';
+        saveState(); renderAll(); return;
+      }
       s.players[state.ui.activePlayer].zoneId = zoneId;
       saveState(); renderAll(); return;
     }
@@ -2218,17 +2288,18 @@
     if (playback.active) { const L = shotList(), lab = shots[L[playback.shotIndex]?.type]?.label || '';
       const cur = L[playback.shotIndex] || {}, extra = (cur.tags && cur.tags.length ? ' · ' + cur.tags.join(' ') : '') + (cur.win ? ' · volant non rattrapé : point !' : '') + (cur.fault === 'net' ? ' · faute : dans le filet' : cur.fault === 'out' ? ' · faute : dehors' : '');
       txt = playback.loopAt >= 0 ? `🔁 Routine en boucle · ${lab} (« Arrêter la visualisation » pour stopper)` : `🎥 Frappe ${playback.shotIndex + 1} / ${L.length} · ${lab}${extra}`; }
-    else if (state.ui.activeMode === 'placement') txt = `👤 Touche le terrain pour placer ${getPlayerDisplayLabel(s.players[state.ui.activePlayer], state.ui.activePlayer)}`;
+    else if (state.ui.activeMode === 'placement') txt = (s.workKey === 'routine' && state.ui.activePlayer < 2 ? `👤 Étape ${state.ui.activePlayer + 1} : ` : '👤 ') + `touche le terrain pour placer ${getPlayerDisplayLabel(s.players[state.ui.activePlayer], state.ui.activePlayer)}`;
     else if (state.ui.activeMode === 'frappe') txt = state.ui.pendingShotStart
       ? `🏸 ${shots[state.ui.activeShot].label} : touche la zone d'arrivée (camp adverse)`
       : feederZone(s) ? `🏸 Touche une case chez l'élève (lancer du distributeur) ou chez le distributeur (renvoi de l'élève)`
       : s.workKey === 'routine' && s.shots.length ? `🏸 ${shots[state.ui.activeShot].label} : touche la zone visée suivante (la frappe part de l'arrivée précédente)`
       : `🏸 ${shots[state.ui.activeShot].label} : touche la zone de départ`;
-    else if (state.ui.activeMode === 'mvPoste') txt = '📍 Étape 1 : touche la case où se place le distributeur';
-    else if (state.ui.activeMode === 'mvEnvoi') txt = `🏸 Étape 2 : touche les zones où le distributeur envoie, chez l'élève (ou « Tout terrain »)`;
-    else if (state.ui.activeMode === 'mvCible') txt = `🎯 Étape 3 : touche les zones visées par l'élève, chez le distributeur (${(s.multi?.targets || []).length} choisie·s)`;
-    else if (state.ui.activeMode === 'pfPoste') txt = '📍 Étape 1 : touche la ou les cases du poste fixe (cases voisines, re-touche pour enlever)';
-    else if (state.ui.activeMode === 'pfCible') txt = `🎯 Étape 2 : touche les zones visées dans le camp ${s.posteFixe?.who === 'eleve' ? 'du partenaire' : 'de l\'élève'} (${(s.posteFixe?.targets || []).length} choisie·s, re-touche pour enlever)`;
+    else if (state.ui.activeMode === 'eleveP') txt = `👤 Étape 1 : touche la case où se place ${getPlayerDisplayLabel(s.players[0], 0)} (l'élève qui travaille)`;
+    else if (state.ui.activeMode === 'mvPoste') txt = '📍 Étape 2 : touche la case où se place le distributeur (dans l\'autre camp)';
+    else if (state.ui.activeMode === 'mvEnvoi') txt = `🏸 Étape 3 : touche les zones où le distributeur envoie, chez l'élève (ou « Tout terrain »)`;
+    else if (state.ui.activeMode === 'mvCible') txt = `🎯 Étape 4 : touche les zones visées par l'élève, chez le distributeur (${(s.multi?.targets || []).length} choisie·s)`;
+    else if (state.ui.activeMode === 'pfPoste') txt = '📍 Étape 2 : touche la ou les cases du poste fixe, dans l\'autre camp (cases voisines, re-touche pour enlever)';
+    else if (state.ui.activeMode === 'pfCible') txt = `🎯 Étape 3 : touche les zones visées dans le camp ${s.posteFixe?.who === 'eleve' ? 'du partenaire' : 'de l\'élève'} (${(s.posteFixe?.targets || []).length} choisie·s, re-touche pour enlever)`;
     else if (state.ui.activeMode === 'zone' && s.workKey === 'matchTheme' && state.ui.mtFor != null) {
       const i = state.ui.mtFor, nm = getPlayerDisplayLabel(s.players[i], i);
       txt = state.ui.activeZoneType === 'plot' ? `🔶 Touche la case du plot où ${nm} doit se replacer (dans son camp)`
@@ -2953,7 +3024,7 @@
     }
     // outils libres : ouverts pour la routine (on y saisit les frappes), repliés pour les formes avec assistant
     const ft = document.getElementById('freeTools');
-    if (ft.dataset.work !== s.workKey) { ft.dataset.work = s.workKey; ft.open = s.workKey === 'routine' || s.workKey === 'libre'; }
+    if (ft.dataset.work !== s.workKey) { ft.dataset.work = s.workKey; ft.open = s.workKey === 'libre'; }
     document.getElementById('libreGuide').hidden = s.workKey !== 'libre';
   }
 
@@ -3083,6 +3154,12 @@
   }
 
   /* Assistant poste fixe */
+  const allerA = (mode, joueur) => { stopPlayback(false); state.ui.activeMode = mode; if (joueur != null) state.ui.activePlayer = joueur; renderAll(); };
+  document.getElementById('pfStep0').onclick = () => allerA('eleveP');
+  document.getElementById('mvStep0').onclick = () => allerA('eleveP');
+  document.getElementById('rtStep1').onclick = () => allerA('placement', 0);
+  document.getElementById('rtStep2').onclick = () => allerA('placement', 1);
+  document.getElementById('rtStep3').onclick = () => allerA('frappe');
   pfStep1.onclick = () => { stopPlayback(false); state.ui.activeMode = 'pfPoste'; renderAll(); };
   pfStep2.onclick = () => { stopPlayback(false); state.ui.activeMode = getSituation().players[1]?.zoneId ? 'pfCible' : 'pfPoste'; renderAll(); };
   const pfSetCount = d => { const sp = getSituation(), pf = pfData(sp); pf.count = Math.max(2, Math.min(30, pf.count + d)); buildPosteFixeShots(sp); stopPlayback(false); saveState(); renderAll(); };

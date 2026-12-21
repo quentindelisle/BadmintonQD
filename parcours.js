@@ -284,7 +284,7 @@ const memeSit = (a, b) => JSON.stringify(propre(a)) === JSON.stringify(propre(b)
 function openBadSitu(C, sit, quoi){
   let s = bsState();
   if (!s || !Array.isArray(s.situations) || !s.situations.length) s = { meta:{}, situations:[bsEmpty()], currentSituationIndex:0, ui:Object.assign({}, BS_UI) };
-  if (C) { s.meta = Object.assign({}, s.meta, { studentName:C.n, theme:besoinTxt(C, C.prio) });
+  if (C) { s.meta = Object.assign({}, s.meta, { studentName:C.n, prenom:nomPrenom(C.n).prenom || '', theme:besoinTxt(C, C.prio) });   // BadSitu nomme l'élève par son prénom
     /* « pourquoi ce choix » : un paragraphe que l'élève écrit lui-même dans BadSitu ; on lui rend le sien */
     if (!isProf() && quoi) { s.meta.themeWhy = (sit && sit.why) || C.why || ''; s.situations = []; s.currentSituationIndex = 0; } }
   if (sit) {
