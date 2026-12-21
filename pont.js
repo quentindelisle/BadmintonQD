@@ -64,6 +64,9 @@
       }
     }
     if (dir === 'badsitu') {
+      /* pas à pas de BadSitu : l'enseignant n'est pas bloqué ; l'élève n'a pas les consignes et explications à remplir */
+      document.body.classList.add(prof ? 'mode-prof' : 'mode-eleve'); document.body.classList.remove(prof ? 'mode-eleve' : 'mode-prof');
+      try { if (typeof window.dispatchEvent === 'function') window.dispatchEvent(new Event('resize')); } catch(e){}
       /* « Nom et prénom » : les élèves du groupe actif sont proposés */
       var nu = {}; try { nu = JSON.parse(localStorage.getItem('neps_app_badminton-ndp-q7k2') || '{}') || {}; } catch(e){}
       var R = nu.roster || {}, L = (groupe && R[groupe]) || [].concat.apply([], Object.keys(R).map(function(k){ return R[k]; }));

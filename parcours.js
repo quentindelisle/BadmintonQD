@@ -285,7 +285,7 @@ function openBadSitu(C, sit, quoi){
   let s = bsState();
   if (!s || !Array.isArray(s.situations) || !s.situations.length) s = { meta:{}, situations:[bsEmpty()], currentSituationIndex:0, ui:Object.assign({}, BS_UI) };
   if (C) { s.meta = Object.assign({}, s.meta, { studentName:C.n, theme:besoinTxt(C, C.prio) });
-    if (C.prio && !s.meta.themeWhy) s.meta.themeWhy = 'Besoin choisi dans ma fiche.'; }
+  }  /* « pourquoi ce choix » : un paragraphe que l'élève écrit lui-même dans BadSitu */
   if (sit) {
     const copy = propre(sit); copy._bqd = quoi || 'voir';
     let i = quoi && quoi !== 'new' ? s.situations.findIndex(x => x && x._bqd === quoi) : -1;
@@ -610,24 +610,24 @@ function progres(C, O){
 function needsModal(C){
   let sel = C.bes.filter(id => besoinTxt(C, id)), prio = C.prio, autres = (C.autres || []).slice();
   const sug = suggestions(stats(obsOf(C).flatMap(o => o.sh)));
-  const m = modal(`<h2>🧭 Mes besoins <small class="muted">un ou deux · touche l'étoile ☆ du prioritaire</small></h2><div id="nd-body"></div>
+  const m = modal(`<h2>🧭 Mes besoins <small class="muted">${MAXB > 1 ? 'un ou deux · touche l\'étoile ☆ du prioritaire' : 'un seul besoin à la fois'}</small></h2><div id="nd-body"></div>
     <div class="btn-row spread nd-foot"><button class="btn ghost" data-x>Annuler</button><button class="btn primary keep-txt" data-ok>✓ Valider</button></div>`, { wide:true });
   const chip = (id, txt) => `<button class="need-chip ${sel.includes(id) ? 'on' : ''} ${prio === id && sel.includes(id) ? 'prio' : ''} ${sug.includes(id) ? 'sug' : ''}" data-nd="${id}">
       <span>${esc(txt)}</span>${sug.includes(id) ? '<em>repéré par le nuage</em>' : ''}${sel.includes(id) ? `<i data-star="${id}" title="Prioritaire">${prio === id ? '★' : '☆'}</i><b class="nd-x" data-unsel="${id}" title="Retirer">✕</b>` : ''}</button>`;
-  const draw = () => { m.querySelector('#nd-body').innerHTML = `<p class="nd-cnt">${sel.length} / ${MAXB} choisi${sel.length > 1 ? 's' : ''}${sel.length >= MAXB ? ' · touche ✕ pour en retirer un et en choisir un autre' : ''}</p>
+  const draw = () => { m.querySelector('#nd-body').innerHTML = `<p class="nd-cnt">${sel.length} / ${MAXB} choisi${sel.length > 1 ? 's' : ''}${sel.length >= MAXB ? (MAXB > 1 ? ' · touche ✕ pour en retirer un et en choisir un autre' : ' · touche un autre besoin pour changer') : ''}</p>
     ${Object.entries(FAM).map(([k, F]) => `<div class="fam-blk"><h3>${F.ico} ${esc(F.nom)}</h3><div class="need-list">${CFG.besoins.filter(b => b.fam === k).map(b => chip(b.id, b.txt)).join('')}</div></div>`).join('')}
     <div class="fam-blk"><h3>✍️ Autre</h3><div class="need-list">${autres.map(b => chip(b.id, b.txt)).join('')}</div>
       <div class="maison-row"><input id="nd-autre" placeholder="Écris ton besoin…" autocomplete="off"><button class="btn keep-txt" data-autre>➕ Autre</button></div></div>`; };
   const tg = id => { const i = sel.indexOf(id);
     if (i >= 0) { sel.splice(i, 1); if (prio === id) prio = sel[0] || null; }
-    else { if (sel.length >= MAXB) return toast(`${MAXB} besoins au plus : touche ✕ sur un besoin pour l'enlever`, 3500); sel.push(id); if (!prio || !sel.includes(prio)) prio = id; }
+    else { if (sel.length >= MAXB) { if (MAXB > 1) return toast(`${MAXB} besoins au plus : touche ✕ sur un besoin pour l'enlever`, 3500); sel.length = 0; } sel.push(id); if (!prio || !sel.includes(prio)) prio = id; }
     draw(); };
   m.addEventListener('click', e => {
     const st = e.target.closest('[data-star]'); if (st) { prio = st.dataset.star; return draw(); }
     const un = e.target.closest('[data-unsel]'); if (un) { const id = un.dataset.unsel; sel = sel.filter(x => x !== id); if (prio === id) prio = sel[0] || null; autres = autres.filter(a => a.id !== id); return draw(); }
     const c = e.target.closest('[data-nd]'); if (c) return tg(c.dataset.nd);
     if (e.target.closest('[data-autre]')) { const t = ($('#nd-autre').value || '').trim(); if (!t) return toast('Écris ton besoin');
-      if (sel.length >= MAXB) return toast(`${MAXB} besoins au plus : enlève-en un d'abord`);
+      if (sel.length >= MAXB) { if (MAXB > 1) return toast(`${MAXB} besoins au plus : enlève-en un d'abord`); sel.length = 0; }
       const id = 'x' + rnd(4); autres.push({ id, txt:t }); tg(id); return; }
     if (e.target.closest('[data-x]')) return closeModal();
     if (e.target.closest('[data-ok]')) {

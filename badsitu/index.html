@@ -364,6 +364,23 @@
     .situation-count-btn.active { background:var(--navy); color:#fff; border-color:var(--navy); }
 
     .main-area { grid-template-columns: minmax(250px, 25fr) minmax(0, 50fr) minmax(230px, 25fr); gap:8px; }
+    /* pas à pas (demande de Quentin) : nom, thème, pourquoi → étape 1 forme de travail → étape 2 la situation */
+    .why-row { margin:0 10px 8px; padding:8px 12px; background:rgba(255,255,255,.94); border-radius:14px; box-shadow:0 4px 18px rgba(0,60,40,.10); display:flex; flex-direction:column; gap:4px; }
+    .why-row .h-label { font-size:.7rem; color:var(--navy); opacity:.9; }
+    .why-row .h-label small { text-transform:none; letter-spacing:0; font-weight:600; opacity:.8; }
+    .why-row textarea { width:100%; border-radius:10px; border:1px solid rgba(0,0,145,.18); background:#f3f6ff; padding:6px 10px; font:500 .9rem var(--ff-b); resize:vertical; box-sizing:border-box; }
+    #situationCountButtons, #situationNav { display:none !important; }
+    .title-top { display:flex; align-items:center; gap:8px; flex:1 1 100%; min-width:0; order:-1; }
+    .title-top span { font-family:var(--ff-h); font-size:.66rem; font-weight:800; color:var(--navy); text-transform:uppercase; white-space:nowrap; }
+    .title-top input { flex:1; min-width:120px; height:32px; border-radius:8px; border:1px solid rgba(0,0,145,.18); background:#f3f6ff; padding:4px 10px; font:600 .9rem var(--ff-b); }
+    .step-hint { margin:4px 0 8px; padding:8px 10px; border-radius:10px; background:#FFF6DA; color:#6b4b00; font-weight:700; font-size:.82rem; }
+    .work-row.locked .work-btn { opacity:.45; pointer-events:none; }
+    body.attente-forme .terrain-panel, body.attente-forme .consignes-panel, body.attente-forme .pf-wizard, body.attente-forme .free-tools { display:none !important; }
+    body.attente-forme .main-area { grid-template-columns:minmax(250px, 420px) 1fr; }
+    body.attente-forme .main-area::after { content:'👈 Choisis d\'abord ta forme de travail : la suite apparaîtra ici.'; align-self:center; justify-self:center; font:800 1.1rem var(--ff-b); color:var(--navy); opacity:.7; }
+    /* élève dans l'appli Badminton : pas de consignes ni d'explications à remplir */
+    body.mode-eleve .consignes-panel { display:none !important; }
+    body.mode-eleve .main-area { grid-template-columns:minmax(250px, 25fr) minmax(0, 75fr); }
     .panel { border-radius:16px; border:1px solid rgba(0,0,145,.08); box-shadow:0 4px 18px rgba(0,60,40,.10); }
     .tools-panel { justify-content:flex-start; }
     .tool-label, .dev-label { color:var(--navy); font-size:.66rem; }
@@ -452,17 +469,10 @@
         <span class="h-label">2 · Thème choisi</span>
         <input id="theme" type="text" placeholder="Ex. Déplacer l'adversaire en avant / arrière" />
       </div>
-      <div class="h-field f-why">
-        <span class="h-label">Explications de ce choix</span>
-        <input id="themeWhy" type="text" placeholder="Pourquoi ce thème ? Ce que j'ai observé dans mes matchs…" />
-      </div>
     </div>
 
     <div class="header-actions">
-      <div class="nb-sit-wrap">
-        <span class="nb-sit-label">Situations</span>
-        <div id="situationCountButtons" class="situation-toolbar"></div>
-      </div>
+      <div id="situationCountButtons" class="situation-toolbar" hidden></div>
       <button id="bankBtn"       class="btn-bank" title="Banque de situations">📚 Banque</button>
       <button id="saveBtn"       class="btn-primary" title="Enregistrer mon travail (fichier)">💾</button>
       <button id="importJsonBtn" class="btn-accent">📂</button>
@@ -475,13 +485,19 @@
   </div>
 </div>
 
-<div class="main-area">
+<div class="why-row">
+  <label class="h-label" for="themeWhy">3 · Pourquoi ce choix ? <small>(un paragraphe : ce que j'ai observé dans mes matchs, sur mon nuage de points…)</small></label>
+  <textarea id="themeWhy" rows="2" placeholder="J'ai choisi ce thème parce que…"></textarea>
+</div>
+
+<div class="main-area" id="mainArea">
 
   <!-- ── GAUCHE : outils + forme de travail ── -->
   <div class="panel tools-panel">
 
     <div class="tool-section work-first">
-      <div class="tool-label">Forme de travail</div>
+      <div class="tool-label">Étape 1 · Forme</div>
+      <div class="step-hint" id="stepHint" hidden></div>
       <div class="btn-row work-row" id="workButtons"></div>
     </div>
 
@@ -556,7 +572,8 @@
   <!-- ── CENTRE : visualisation 3D ── -->
   <div class="panel terrain-panel">
     <div class="terrain-topbar">
-      <div id="situationNav" class="situation-nav"></div>
+      <div id="situationNav" class="situation-nav" hidden></div>
+      <label class="title-top"><span>Étape 2 · Ma situation</span><input id="situationTitle" type="text" placeholder="Titre : ex. Le 4 coins en poste fixe" /></label>
       <div id="viewSwitch" class="view-switch"></div>
     </div>
     <div class="terrain-shell">
@@ -568,10 +585,6 @@
   <!-- ── DROITE : consignes et explications ── -->
   <div class="panel consignes-panel">
     <div class="tool-label">Consignes et explications</div>
-    <div class="cs-block">
-      <label for="situationTitle">Titre de la situation</label>
-      <input id="situationTitle" type="text" placeholder="Ex. Le 4 coins en poste fixe" />
-    </div>
     <div class="cs-work"><b id="workName">Forme de travail</b><div id="workAdviceDisplay"></div></div>
     <div class="cs-auto" id="autoSummary"></div>
     <div class="cs-block"><label for="goalText">But de la situation</label>
@@ -1124,6 +1137,25 @@
     return zoneById[a] && zoneById[b] && zoneById[a].side !== zoneById[b].side;
   }
 
+  /* ── PAS À PAS : thème et « pourquoi » d'abord, puis la forme de travail, puis la situation ──
+     (pas de blocage pour l'enseignant dans l'appli : body.mode-prof) */
+  function formeChoisie(s) { return !!(s.formeOk || (s.shots || []).length || (s.zoneAnnotations || []).length || s.title || s.players.some(p => p.zoneId)); }
+  function renderEtapes() {
+    const s = getSituation(), prof = document.body.classList.contains('mode-prof');
+    const besoinOk = prof || (theme.value.trim() && themeWhy.value.trim());
+    const hint = document.getElementById('stepHint'), row = document.getElementById('workButtons');
+    row.classList.toggle('locked', !besoinOk);
+    hint.hidden = !!besoinOk && formeChoisie(s);
+    hint.textContent = !besoinOk ? (theme.value.trim() ? '✍️ Écris d\'abord pourquoi tu as choisi ce thème (en haut).' : '✍️ Écris d\'abord ton thème et pourquoi tu l\'as choisi (en haut).') : '👉 Touche la forme de travail qui va t\'aider à travailler ce besoin.';
+    document.body.classList.toggle('attente-forme', !prof && !formeChoisie(s));
+    if (!formeChoisie(s)) row.querySelectorAll('.work-btn.active').forEach(b => b.classList.remove('active'));
+  }
+
+  /* l'appli Badminton indique le mode (body.mode-prof / mode-eleve) après le démarrage : on refait les étapes */
+  let modeVu = '';
+  new MutationObserver(() => { const m = document.body.classList.contains('mode-prof') ? 'prof' : document.body.classList.contains('mode-eleve') ? 'eleve' : '';
+    if (m !== modeVu) { modeVu = m; renderAll(); } }).observe(document.body, { attributes:true, attributeFilter:['class'] });
+
   /* ── RENDER BUTTONS ── */
   function renderSituationNav() {
     situationNav.innerHTML = '';
@@ -1176,7 +1208,7 @@
         e.preventDefault();
         { const prev = getSituation().workKey;                // passer en Libre : on repart d'un terrain sans les frappes générées par un assistant
           if (key === 'libre' && ['posteFixe', 'multivolant', 'matchTheme'].includes(prev)) getSituation().shots = []; }
-        getSituation().workKey = key;
+        getSituation().workKey = key; getSituation().formeOk = true;
         if (key === 'posteFixe') { const sp = getSituation(); pfData(sp); state.ui.activeMode = sp.players[1]?.zoneId ? 'pfCible' : 'pfPoste'; }
         else if (key === 'matchTheme') { const sp = getSituation(); mtData(sp); mtEnsurePlayers(sp); state.ui.activeMode = 'placement'; }
         else if (key === 'multivolant') { const sp = getSituation(), m = mvData(sp); state.ui.activeMode = !m.post ? 'mvPoste' : (m.sends.length || m.all) ? 'mvCible' : 'mvEnvoi'; }
@@ -2878,6 +2910,7 @@
       drawHitAreas();
     }
     renderButtons();
+    renderEtapes();
     renderViewSwitch();
     updateStatus();
     workAdvice.value = works[s.workKey].help;

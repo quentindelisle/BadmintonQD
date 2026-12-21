@@ -16,7 +16,7 @@ window.APP_CONFIG = {
   author: 'Quentin Delisle',
   color: '#000091',                  // bleu France (académie de Nantes)
   accent: '#1F8D6B',                 // vert d'eau foncé
-  version: '2.15.0',                  // à augmenter à chaque mise en ligne (affichée en bas à gauche et dans ⚙️ Réglages)
+  version: '2.16.0',                  // à augmenter à chaque mise en ligne (affichée en bas à gauche et dans ⚙️ Réglages)
 
   /* Modules : dossiers servis à la même adresse (copiés depuis leurs dépôts avec outils/synchro-modules.cmd) */
   modules: {
@@ -56,7 +56,7 @@ window.APP_CONFIG = {
     { id:'ta4', fam:'tactS', txt:'Fixer devant pour pousser fond de court', ind:'fond' },
     { id:'ta5', fam:'tactS', txt:'Obtenir une opportunité de smash', ind:'offensif' },
   ],
-  maxBesoins: 2,
+  maxBesoins: 1,
 
   /* anciens besoins (avant la v2.0) : seulement pour relire les carnets déjà remplis */
   anciensBesoins: { svc1:'Réussir mon service sans faute', svc2:'Passer le filet', svc3:'Prendre l\'avantage dès le retour de service',
