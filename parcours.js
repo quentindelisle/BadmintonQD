@@ -568,12 +568,11 @@ function viewFiche(C){
     ${sug.length ? `<p class="muted">Le nuage de points repère : ${sug.slice(0, 4).map(id => esc(besoinTxt(C, id))).join(' · ')}</p>` : ''}
     ${(C.depasses || []).length ? `<div class="depasses"><b>🏅 Besoins dépassés</b>${C.depasses.map(x => `<span class="dep">✓ ${esc(x.txt)} <small>le ${fdate(x.d)}</small></span>`).join('')}</div>` : ''}
     ${prof ? '' : `<div class="btn-row"><button class="btn primary keep-txt" data-action="needs">🧭 ${B.length ? 'Changer' : 'Choisir'} mes besoins</button></div>`}</section>`;
-  const att = enAttente(C) ? `<div class="attente"><b>⚠️ Ce que tu as écrit dans BadSitu n'est pas encore enregistré.</b><span>Elle ne compte pas tant que tu ne l'as pas enregistrée dans ta fiche.</span>
-      <div class="btn-row"><button class="btn primary keep-txt" data-action="saveBs">💾 Enregistrer dans ma fiche</button><button class="btn keep-txt" data-action="tab" data-k="badsitu">✏️ Continuer dans BadSitu</button></div></div>` : '';
-  const sitsC = `<section class="card f-sit"><h2>✏️ Mes situations ${C.sits.length ? `<small>${C.sits.length}</small>` : ''}</h2>${att}
-    ${prof ? '' : `<div class="btn-row"><button class="btn primary keep-txt" data-action="newSit">✏️ Utiliser BadSitu pour créer une situation</button><button class="btn green keep-txt" data-action="ficheSave" ${C.sits.length || enAttente(C) ? '' : 'disabled'}>💾 Enregistrer ma fiche</button></div>
-      <p class="muted">« Enregistrer ma fiche » range tes situations dans ta fiche et prépare le PDF à rendre sur Pronote.</p>`}
-    ${C.sits.length ? C.sits.slice().reverse().map(S => sitBloc(C, S, prof)).join('') : `<p class="muted">${prof ? 'Pas encore de situation reçue.' : 'Écris dans BadSitu une situation qui travaille ton besoin.'}</p>`}
+  const att = !prof && enAttente(C);   /* rappel discret sur le bouton vert (plus de cadre orange en double) */
+  const sitsC = `<section class="card f-sit"><h2>✏️ Mes situations ${C.sits.length ? `<small>${C.sits.length}</small>` : ''}</h2>
+    ${prof ? '' : `<div class="btn-row"><button class="btn primary keep-txt" data-action="newSit">✏️ Utiliser BadSitu pour créer une situation</button><button class="btn green keep-txt ${att ? 'a-enreg' : ''}" data-action="ficheSave" ${C.sits.length || att ? '' : 'disabled'}>💾 Enregistrer ma fiche${att ? ' <span class="pastille">non enregistré</span>' : ''}</button></div>
+      <p class="muted">${att ? '⚠️ Ce que tu as écrit dans BadSitu n\'est pas encore dans ta fiche : touche « Enregistrer ma fiche ».' : '« Enregistrer ma fiche » range tes situations dans ta fiche et prépare le PDF à rendre sur Pronote.'}</p>`}
+    ${C.sits.length ? C.sits.slice().reverse().map(S => sitBloc(C, S, prof)).join('') : (prof ? '<p class="muted">Pas encore de situation reçue.</p>' : '')}
     ${prof ? `<div class="btn-row"><button class="btn keep-txt" data-action="newSit">➕ Nouvelle situation</button></div>` : ''}</section>`;
   const obsC = `<section class="card f-obs"><h2>🔍 Mon nuage de points ${O.length ? `<small>${O.length}</small>` : ''}</h2>
     ${O.length ? `${kpiRow(st, O)}<div class="obs-grid">${O.slice().reverse().map(obsFig).join('')}</div>${obsLegende}${progres(C, O)}`

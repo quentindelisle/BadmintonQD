@@ -278,3 +278,6 @@ body.in-module #frames{top:var(--tbh,64px)}
 .eleve-flow{display:flex;flex-direction:column;gap:14px}.eleve-flow>.card{margin:0}
 .etape{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#1F8D6B;color:#fff;font-size:18px;font-weight:900;margin-right:10px;vertical-align:middle}
 .locked-card{opacity:.75;border:2px dashed #9AA6B8}.tile.locked{opacity:.5;filter:grayscale(.6)}
+/* 2.17.1 : rappel discret « non enregistré » sur le bouton vert de la fiche élève */
+.btn .pastille { margin-left:8px; background:#fff; color:#b45309; border-radius:999px; padding:1px 8px; font-size:.72rem; font-weight:800; }
+.btn.a-enreg { box-shadow:0 0 0 3px rgba(245,158,11,.45); }
