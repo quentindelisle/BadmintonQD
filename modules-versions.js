@@ -6,8 +6,8 @@ window.MODULES_VERSIONS = {
   },
   "badsitu": {
     "version": null,
-    "commit": "c757e1b",
-    "date": "2026-12-18"
+    "commit": "d340645",
+    "date": "2026-12-21"
   },
   "elobad": {
     "version": null,
