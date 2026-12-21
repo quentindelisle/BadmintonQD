@@ -16,7 +16,7 @@ window.APP_CONFIG = {
   author: 'Quentin Delisle',
   color: '#000091',                  // bleu France (académie de Nantes)
   accent: '#1F8D6B',                 // vert d'eau foncé
-  version: '2.14.1',                  // à augmenter à chaque mise en ligne (affichée en bas à gauche et dans ⚙️ Réglages)
+  version: '2.15.0',                  // à augmenter à chaque mise en ligne (affichée en bas à gauche et dans ⚙️ Réglages)
 
   /* Modules : dossiers servis à la même adresse (copiés depuis leurs dépôts avec outils/synchro-modules.cmd) */
   modules: {
@@ -76,5 +76,5 @@ window.APP_CONFIG = {
   /* Seuils repris du nuage de points (mêmes valeurs que modules/nuage/activite.js) */
   eje: { centres: 75 },
   minFrappes: 15,
-  zone: { volants: 3, rayon: 100 },  // espace valorisé (comme le nuage 2.12) : zone = 3 volants proches (point gagnant = 2), dans ce rayon en cm
+  zone: { volants: 2, rayon: 100 },  // espace valorisé (choix Quentin 2026-12-21, comme le nuage) : zone = 2 volants proches (point gagnant = 2), dans ce rayon en cm
 };
