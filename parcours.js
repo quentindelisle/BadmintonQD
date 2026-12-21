@@ -469,10 +469,8 @@ function viewHomeEleve(){
       <div class="btn-row"><button class="btn keep-txt" data-action="addMe" data-c="${esc(c)}">➕ Je ne suis pas dans la liste</button>${recevoir()}</div></div>`
     : `<div class="card"><h2>🏫 En classe</h2><p>Pas encore de groupe sur cette tablette : ton prof l'envoie par QR code (📲 État du cycle).</p><div class="btn-row">${recevoir('primary')}</div></div>`}
     <div class="card maison"><h2>🏠 À la maison</h2>
-      <p>Télécharge sur Pronote le fichier de ta classe (ou ton dernier PDF), touche « 📂 Continuer avec mon PDF » puis ton prénom : ta fiche revient (besoins, observations, situations, matchs). Écris ta situation dans BadSitu et rends-la sur Pronote.</p>
-      <div class="maison-row"><input id="m-nom" placeholder="Nom et prénom" value="" autocomplete="off" list="m-noms"><input id="m-cls" placeholder="Groupe ou classe" value="${esc(c)}" autocomplete="off">
-        <button class="btn primary keep-txt" data-action="maison">📒 Ouvrir ma fiche</button>${openPdfBtn('📂 Continuer avec mon PDF')}</div>
-      <datalist id="m-noms">${Object.values(ROOT.carnets).map(C => `<option value="${esc(C.n)}">`).join('')}</datalist></div>
+      <p>1. Télécharge sur Pronote le PDF de ta classe. 2. Touche le bouton ci-dessous et choisis ce PDF. 3. Touche ta tuile : tes données reviennent (besoins, observations, situations, matchs).</p>
+      <div class="btn-row"><label class="btn primary keep-txt big-maison">📥 Charger le PDF de la classe<input type="file" accept=".pdf,application/pdf,.json,application/json" hidden data-action="importTravaux"></label></div></div>
     ${!list.length && recent.length ? `<div class="card"><h3>Fiches de la tablette</h3><div class="names">${recent.map(C => `<button class="name-btn has" data-action="openMe" data-c="${esc(C.c)}" data-n="${esc(C.n)}">${esc(C.n)}</button>`).join('')}</div></div>` : ''}</div>`;
 }
 

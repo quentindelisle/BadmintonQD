@@ -274,3 +274,4 @@ body.mode-eleve #topbar{background:#EAF7F0;box-shadow:0 4px 18px rgba(0,60,40,.1
 body.in-module #topbar{display:flex;position:fixed;left:0;right:0;top:0;z-index:40}
 body.in-module #frames{top:var(--tbh,64px)}
 @media (max-width:700px){ .pill-nav{font-size:13px;padding:6px 10px} }
+.big-maison{font-size:20px;min-height:60px;padding:12px 24px}
