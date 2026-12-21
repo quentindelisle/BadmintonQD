@@ -320,7 +320,7 @@ const zoneOf = s => { const dx = (C.L - C.NET) / 3, dy = (C.SO - C.SI) / 3;
   return [Math.min(2, Math.max(0, Math.floor((s.x - C.NET) / dx))), Math.min(2, Math.max(0, Math.floor((s.y - C.SI) / dy)))]; };
 /* zones comptées : regroupements d'au moins 3 « volants » (point gagnant = 2) dans un même rayon */
 function zonesV(ins){
-  const Z = CFG.zone || {}, Rr = Z.rayon || 100, min = Z.volants || 3, w = s => s.p ? 2 : 1;
+  const Z = CFG.zone || {}, Rr = Z.rayon || 100, min = Z.volants || 2, w = s => s.p ? 2 : 1;
   let rest = ins.slice(); const out = [];
   for (;;) {
     let best = null, bw = 0;
@@ -336,7 +336,7 @@ function stats(sh){
   const ins = sh.filter(s => !s.f), n = sh.length;
   const z = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], dep = [0, 0, 0], wid = [0, 0, 0];
   ins.forEach(s => { const [i, j] = zoneOf(s); z[i][j]++; dep[i]++; wid[j]++; });
-  /* espace valorisé (2.12, règle de Quentin) : une zone est comptée quand 3 volants tombent près l'un de l'autre
+  /* espace valorisé (2.12, règle de Quentin) : une zone est comptée quand 2 volants tombent près l'un de l'autre (3 jusqu'à 2.12)
      (même rayon, CFG.zone.rayon) ; un point gagnant direct compte pour 2 ; les volants dehors / filet ne comptent pas.
      Les zones comptées se relient : 3 zones = un triangle, plus = un polygone plus grand ; espace % = sa surface / demi-terrain de simple */
   const zv = zonesV(ins), h = zv.length >= 3 ? hull(zv.map(c => ({ x:c.x, y:c.y }))) : zv.map(c => ({ x:c.x, y:c.y }));
@@ -443,7 +443,7 @@ function statPanel(st){
   const np = (st.per || []).length;
   return `<div class="kpis"><div class="kpi"><b>${st.n}</b><span>🏸 frappes</span></div><div class="kpi"><b>${st.esp}%</b><span>📐 espace valorisé${np > 1 ? ` <small>(moyenne de ${np} matchs)</small>` : ''}</span></div>
       <div class="kpi"><b>${st.zones}</b><span>◎ zones comptées</span></div><div class="kpi"><b>${st.win}</b><span>⭐ points</span></div><div class="kpi"><b>${st.out + st.net}</b><span>✖ fautes directes</span></div></div>
-    <p class="esp-note">Espace valorisé, match par match : une zone compte quand ${(CFG.zone || {}).volants || 3} volants tombent proches (point gagnant = 2, volants dehors exclus) ; 3 zones = un triangle, plus = un polygone${np <= 1 && st.isol ? ` · ${st.isol} volant${st.isol > 1 ? 's' : ''} isolé${st.isol > 1 ? 's' : ''} non compté${st.isol > 1 ? 's' : ''}` : ''}.</p>
+    <p class="esp-note">Espace valorisé, match par match : une zone compte quand ${(CFG.zone || {}).volants || 2} volants tombent proches (point gagnant = 2, volants dehors exclus) ; 3 zones = un triangle, plus = un polygone${np <= 1 && st.isol ? ` · ${st.isol} volant${st.isol > 1 ? 's' : ''} isolé${st.isol > 1 ? 's' : ''} non compté${st.isol > 1 ? 's' : ''}` : ''}.</p>
     ${np > 1 ? `<div class="esp-per">${st.per.map(x => `<span style="--c:${x.c}"><i></i>${fdate(x.o)}${x.o.sc ? ` · ${scoreTxt(x.o)}` : ''}${x.o.adv ? ` · ${esc(x.o.adv)}` : ''} <b>${x.st.esp}%</b></span>`).join('')}</div>` : ''}
     <h3>Trajectoires</h3>${TYPES.map(T => bar(`${lab(T)} <small>${T.trajet}</small>`, st.t[T.id], st.n, T.id === 'N' ? '#C9CED6' : T.c)).join('')}
     <h3>Profondeur</h3>${DEPTH.map((d, i) => bar(d, st.dep[i], st.nin, ['#86DC96', '#3FB65C', '#0B4F1C'][i])).join('')}
@@ -751,7 +751,7 @@ function exportExcel(){
     TYPES.forEach(T => { o[T.nom + ' %'] = pct(s.t[T.id], s.n); });
     DEPTH.forEach((d, i) => { o[d + ' %'] = pct(s.dep[i], s.nin); }); WIDTH.forEach((d, i) => { o[d + ' %'] = pct(s.wid[i], s.nin); });
     const A = afl1(s);
-    Object.assign(o, { 'Espace valorisé % (moyenne des matchs)':s.esp, 'Volants au centre %':s.centres, 'Zones comptées (3 volants proches)':s.zones, 'Points gagnants':s.win, 'Fautes directes dehors':s.out, 'Fautes directes filet':s.net,
+    Object.assign(o, { 'Espace valorisé % (moyenne des matchs)':s.esp, 'Volants au centre %':s.centres, [`Zones comptées (${(CFG.zone || {}).volants || 2} volants proches)`]:s.zones, 'Points gagnants':s.win, 'Fautes directes dehors':s.out, 'Fautes directes filet':s.net,
       'Indice EJE (degré)':s.n ? A.eje : '', 'Indice trajectoires (degré)':A.traj.d, 'Indice efficacité (degré)':A.eff.d, 'Pistes de travail':besoins(s).map(b => b[1]).join(' · ') }); return o; });
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(syn), 'Synthèse');
