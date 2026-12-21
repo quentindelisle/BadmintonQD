@@ -462,7 +462,7 @@ function viewHomeEleve(){
       <div class="btn-row"><button class="btn keep-txt" data-action="addMe" data-c="${esc(c)}">➕ Je ne suis pas dans la liste</button>${recevoir()}</div></div>`
     : `<div class="card"><h2>🏫 En classe</h2><p>Pas encore de groupe sur cette tablette : ton prof l'envoie par QR code (📲 État du cycle).</p><div class="btn-row">${recevoir('primary')}</div></div>`}
     <div class="card maison"><h2>🏠 À la maison</h2>
-      <p>Tape ton nom pour ouvrir ta fiche, écrire ta situation dans BadSitu et la rendre sur Pronote. Ton prof la remet dans ta fiche.</p>
+      <p>Télécharge sur Pronote le fichier de ta classe (ou ton dernier PDF), touche « 📂 Continuer avec mon PDF » puis ton prénom : ta fiche revient (besoins, observations, situations, matchs). Écris ta situation dans BadSitu et rends-la sur Pronote.</p>
       <div class="maison-row"><input id="m-nom" placeholder="Nom et prénom" value="" autocomplete="off" list="m-noms"><input id="m-cls" placeholder="Groupe ou classe" value="${esc(c)}" autocomplete="off">
         <button class="btn primary keep-txt" data-action="maison">📒 Ouvrir ma fiche</button>${openPdfBtn('📂 Continuer avec mon PDF')}</div>
       <datalist id="m-noms">${Object.values(ROOT.carnets).map(C => `<option value="${esc(C.n)}">`).join('')}</datalist></div>
@@ -660,7 +660,7 @@ function mergeInto(C, r, cote){
 }
 async function afterSend(){
   const C = curCarnet(), area = $('#qr-area'); if (!C || !area) return;
-  const payload = await encodePacket({ t:'C', app:CFG.id, list:[packCarnet(C)] });
+  const payload = await encodePacket({ t:'C', app:CFG.id, list:[packCarnet(C)], maison:dossierMaison(C) });
   area.innerHTML = '<div id="qr-show"></div><div class="btn-row center-row"><button class="btn green keep-txt" data-action="sentOk">✓ Le prof a scanné</button><button class="btn keep-txt" data-action="sendFile">💾 Envoyer en fichier</button></div>';
   showQRSeries(chunkQR(payload, 'C', 300), $('#qr-show'), `📤 ${esc(C.n)}`);
 }
@@ -916,7 +916,7 @@ function viewProfHome(){
       ${T('📲', 'État du cycle', 'Envoyer aux tablettes par QR', 'data-action="go" data-view="pCycle"', 't-cycle')}</div>
     ${A.length ? `<div class="card ranger"><h3>⚠️ ${A.length} travail${A.length > 1 ? 'x' : ''} à ranger</h3><p class="muted">Le nom tapé ne correspond à aucun élève de tes groupes : touche le travail et choisis l'élève.</p>
       <div class="names">${A.map(C => `<button class="name-btn" data-action="ranger" data-c="${esc(C.c)}" data-n="${esc(C.n)}">« ${esc(C.n)} »<small>${esc(C.c || 'sans groupe')}${C.sits.length ? ' · ' + esc(C.sits[C.sits.length - 1].data.title || 'situation') : ''}</small></button>`).join('')}</div></div>` : ''}
-    <div class="card"><div class="card-h"><h2>📋 Fiches des élèves${c ? ` · ${esc(c)}` : ''}</h2>${c ? `<button class="btn keep-txt" data-action="editEleves" data-c="${esc(c)}">✎ Modifier la liste</button>` : ''}${aCorr ? `<span class="pill-todo">✎ ${aCorr} situation${aCorr > 1 ? 's' : ''} à corriger</span>` : ''}${grpChips()}</div>
+    <div class="card"><div class="card-h"><h2>📋 Fiches des élèves${c ? ` · ${esc(c)}` : ''}</h2>${c ? `<button class="btn keep-txt" data-action="editEleves" data-c="${esc(c)}">✎ Modifier la liste</button><button class="btn keep-txt" data-action="pdfClasse" data-c="${esc(c)}" ${L.length ? '' : 'disabled'}>📄 Fichier pour la maison</button>` : ''}${aCorr ? `<span class="pill-todo">✎ ${aCorr} situation${aCorr > 1 ? 's' : ''} à corriger</span>` : ''}${grpChips()}</div>
       ${L.length ? `<div class="eleves">${L.map((n, i) => [n, lab[i]]).sort((a, b) => a[1].localeCompare(b[1], 'fr')).map(([n, l]) => fiche(n, l)).join('')}</div>`
         : '<p class="muted">Aucun élève : importe ton groupe (👥 Groupes ci-dessous).</p>'}</div>
     <div class="menu-grid wide5">
@@ -1145,6 +1145,76 @@ async function rendrePDF(C, S){
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   fini(); toast('📄 PDF prêt : dépose-le dans Pronote');
 }
+/* ---------------- Fiche pour la maison : tout ce que la tablette sait de l'élève, dans son PDF ----------------
+   Sans serveur, la maison ne voit rien de la classe : le prof donne à chaque élève (Pronote) un PDF qui contient
+   sa fiche (besoins, situations et corrections, jamais la note), ses observations et ses matchs Elobad.
+   « 📂 Continuer avec mon PDF » à la maison remet tout dans l'appli. Les PDF rendus par l'élève l'emportent aussi. */
+function dossierMaison(C){
+  const g = C.c || groupeActif(), db = readLS(MOD.elobad.cle) || { classes:{} };
+  const ec = Object.values(db.classes || {}).sort((a, b) => (normName(b.name) === normName(g)) - (normName(a.name) === normName(g)))
+    .find(k => (k.students || []).some(x => sameName(x.nom + ' ' + x.prenom, C.n)));
+  const st = ec && ec.students.find(x => sameName(x.nom + ' ' + x.prenom, C.n)), p = nomPrenom(C.n, db);
+  return { g, roster:[[C.n, ((NUAGE().roster[g] || []).find(x => normName(x.n || x) === normName(C.n)) || {}).s || '', p.nom, p.prenom]],
+    obs:obsOf(C).map(packObs),
+    elo:ec && st ? { cls:ec, m:(db.matches || []).filter(m => m.classId === ec.id && (m.playerAId === st.id || m.playerBId === st.id)), aw:(db.masteryAwards || []).filter(a => a.classId === ec.id && a.studentId === st.id) } : null };
+}
+function recevoirMaison(M){
+  if (!M || !M.g) return;
+  const nu = readLS(MOD.nuage.cle) || {}; nu.roster = nu.roster || {}; nu.obs = nu.obs || {};
+  const L = (nu.roster[M.g] || []).map(x => typeof x === 'string' ? { n:x, s:'' } : x);
+  (M.roster || []).forEach(([n, sx, nom, prenom]) => { if (!L.some(y => normName(y.n) === normName(n))) L.push({ n, s:sx || '' }); if (nom || prenom) ROOT.noms[normName(n)] = { nom:nom || '', prenom:prenom || '' }; });
+  nu.roster[M.g] = L.sort((a, b) => a.n.localeCompare(b.n, 'fr'));
+  const supp = new Set(ROOT.obsSupp || []);
+  (M.obs || []).forEach(a => { const o = unpackObs(a), cur = nu.obs[o.id]; if (supp.has(o.id)) return; if (!cur || (o.u || 0) > (cur.u || 0)) nu.obs[o.id] = Object.assign(o, { s:cur ? cur.s || Date.now() : Date.now() }); });
+  ecrire(MOD.nuage.cle, nu);
+  if (M.elo && M.elo.cls) {
+    /* on ajoute sans jamais remplacer : une tablette de classe garde tous ses matchs */
+    const db = Object.assign({ classes:{}, matches:[], masteryAwards:[], activeClassId:null, adminPassword:ROOT.pin || '0000' }, readLS(MOD.elobad.cle) || {});
+    const ex = Object.values(db.classes).find(k => k.id === M.elo.cls.id);
+    if (!ex && !Object.values(db.classes).some(k => normName(k.name) === normName(M.elo.cls.name))) { db.classes[M.elo.cls.id] = M.elo.cls; db.activeClassId = db.activeClassId || M.elo.cls.id; }
+    if (db.classes[M.elo.cls.id]) { const ids = new Set((db.matches || []).map(m => m.id)), aws = new Set((db.masteryAwards || []).map(a => a.id));
+      db.matches = (db.matches || []).concat((M.elo.m || []).filter(m => !ids.has(m.id))); db.masteryAwards = (db.masteryAwards || []).concat((M.elo.aw || []).filter(a => !aws.has(a.id))); }
+    ecrire(MOD.elobad.cle, db);
+  }
+  if (!ROOT.groupe) ROOT.groupe = M.g;
+  save(); staleMod('nuage', 'elobad', 'badsitu');
+}
+/* Fichier de la classe pour la maison (choix de Quentin) : un seul PDF déposé sur Pronote ;
+   à la maison, l'élève l'ouvre et touche son prénom : seule SA fiche entre dans l'appli */
+async function pdfClasse(c){
+  if (!window.jspdf) { toast('⚠️ Outil PDF absent : recharge l\'appli avec une connexion'); return; }
+  const L = eleves(c); if (!L.length) return;
+  toast('📄 Préparation du fichier de la classe…', 4000);
+  const doc = new window.jspdf.jsPDF({ unit:'mm', format:'a4' }), W = 210, M = 16;
+  const ascii = t => String(t || '').replace(/[’]/g, "'").replace(/[«»]/g, '"').replace(/[–—]/g, '-').replace(/[^\x20-\xFF\n]/g, '');
+  doc.setFillColor(0, 0, 145); doc.rect(0, 0, W, 26, 'F');
+  doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.text('Badminton - Fiches de la classe', M, 12);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text(ascii(`${c}  -  état du ${new Date().toLocaleDateString('fr-FR')}`), M, 20);
+  doc.setTextColor(10, 22, 51); doc.setFontSize(12);
+  doc.text(doc.splitTextToSize(ascii('À la maison : ouvre l\'appli Badminton, touche « Continuer avec mon PDF », choisis ce fichier puis touche ton prénom. Ta fiche revient : besoins, observations du nuage de points, situations et corrections du professeur, matchs Elobad.'), W - 2 * M), M, 38);
+  const lab = courts(L); doc.setFontSize(11); let y = 62;
+  L.map((n, i) => lab[i]).sort((a, b) => a.localeCompare(b, 'fr')).forEach((l, i) => { const col = i % 3; if (i && !col) y += 6.5; if (y > 282) { doc.addPage(); y = 20; } doc.text(ascii('- ' + l), M + col * 60, y); });
+  const payload = await encodePacket({ t:'K', app:CFG.id, g:c, d:new Date().toISOString(),
+    eleves:L.map(n => { const C = carnet(c, n); return { n, lab:lab[L.indexOf(n)], carnet:packCarnet(C), maison:dossierMaison(C) }; }) });
+  save();
+  doc.setProperties({ title:ascii(`Fiches badminton - ${c}`), subject:'Badminton - fiches de la classe', creator:'Badminton (N\'EPS)', keywords:PDF_TAG + payload });
+  const name = `fiches-badminton-${normName(c).replace(/[^a-z0-9]+/g, '-')}.pdf`, blob = doc.output('blob');
+  try { const f = new File([blob], name, { type:'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files:[f] }) && matchMedia('(pointer:coarse)').matches) { await navigator.share({ files:[f], title:name }); return toast('📄 Fichier prêt : dépose-le dans Pronote', 4000); } } catch(e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  toast('📄 Fichier prêt : dépose-le dans Pronote (cahier de textes ou ressource de la classe)', 5000);
+}
+/* élève : choisir son prénom dans le fichier de la classe */
+function choisirDansClasse(p){
+  return new Promise(res => {
+    const E = p.eleves.slice().sort((a, b) => (a.lab || a.n).localeCompare(b.lab || b.n, 'fr'));
+    const m = modal(`<h2>🏸 Touche ton prénom</h2><p class="muted">Fichier de ${esc(p.g)} du ${fdate(p.d)} : seule ta fiche est ajoutée à l'appli.</p>
+      <div class="names big">${E.map((e, i) => `<button class="name-btn" data-i="${i}">${esc(e.lab || e.n)}</button>`).join('')}</div>
+      <div class="btn-row"><button class="btn ghost" data-x>Annuler</button></div>`, { wide:true });
+    m.querySelector('[data-x]').onclick = () => { closeModal(); res(null); };
+    m.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { closeModal(); res(E[+b.dataset.i]); });
+  });
+}
 /* import : PDF rendus (un ou plusieurs) ou fichiers fiche .json ; prof → fiches des élèves, élève → sa fiche */
 async function importTravaux(files){
   let ok = 0, ko = [], last = null;
@@ -1154,8 +1224,14 @@ async function importTravaux(files){
       if (/\.json$/i.test(f.name) || f.type.includes('json')) p = JSON.parse(await f.text());
       else { const txt = new TextDecoder('latin1').decode(await f.arrayBuffer()), i = txt.indexOf(PDF_TAG);
         if (i < 0) throw new Error('pas de fiche'); const m = txt.slice(i + PDF_TAG.length).match(/^[0-9A-Z $%*+\-.\/:]+/); p = await decodePacket(m[0]); }
+      if (p && p.app === CFG.id && p.t === 'K') {
+        if (isProf()) { toast('Ce fichier est pour les élèves, à la maison', 4000); continue; }
+        const e = await choisirDansClasse(p); if (!e) continue;
+        p = { t:'C', app:CFG.id, list:[e.carnet], maison:e.maison };
+      }
       if (!(p && p.app === CFG.id && p.list)) throw new Error('fichier inconnu');
       ok += isProf() ? mergeCarnets(p) || 0 : mergeEleve(p); last = p.list[0];
+      if (!isProf() && p.maison) recevoirMaison(p.maison);
     } catch(e) { ko.push(f.name); }
   }
   toast(`✓ ${ok} fiche${ok > 1 ? 's' : ''} importée${ok > 1 ? 's' : ''}${ko.length ? ` · ⚠️ ${ko.length} fichier${ko.length > 1 ? 's' : ''} non reconnu${ko.length > 1 ? 's' : ''}` : ''}`, 4000);
@@ -1243,6 +1319,7 @@ const ACT = {
   openSitc: el => { const C = curCarnet(), S = sitOf(C, el.dataset.id); if (S && S.prof && S.prof.sitc) openBadSitu(C, S.prof.sitc, null); },
   send: el => { UI.sit = el.dataset.id; go('send'); },
   sentOk: () => { const C = curCarnet(), S = sitOf(C, UI.sit), now = new Date().toISOString(); (S ? [S] : C.sits.filter(x => !x.env)).forEach(x => x.env = now); C.u = Date.now(); save(); go('carnet'); },
+  pdfClasse: el => pdfClasse(el.dataset.c),
   pdf: el => { const C = curCarnet(); rendrePDF(C, sitOf(C, el.dataset.id)); },
   sendFile: async () => { const C = curCarnet(); await downloadJSON({ neps:'carnet', app:CFG.id, list:[packCarnet(C)] }, `fiche-${normName(C.n).replace(/ /g, '-')}.json`); },
   realise: el => { const C = curCarnet(), S = sitOf(C, el.dataset.id); if (!S) return; const today = new Date().toISOString().slice(0, 10);
