@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /* Badminton · recopie les 3 modules depuis leurs dépôts GitHub et prépare le hors-ligne.
    Lancé par GitHub (deploiement/modules.yml, bouton « Run workflow ») ou à la main : node outils/synchro-modules.js
-   1. nuage/, badsitu/, elobad/ ← dernière version de chaque dépôt (branche main)
+   1. badsitu/, elobad/ ← dernière version de chaque dépôt (branche main) ;
+      nuage/ n'a plus de dépôt à lui (Badminton, arrêté le 22/12/2026 à la demande de Quentin) : on le modifie ici même
    2. bouton ⌂ de retour vers le carnet (retour.js) ajouté dans chaque module
    3. un seul service worker pour tout le site (sw-commun.js) : une visite en ligne suffit,
       ensuite les 3 modules et le carnet marchent sans connexion. */
@@ -9,7 +10,7 @@
 const fs = require('fs'), path = require('path'), cp = require('child_process'), crypto = require('crypto'), os = require('os');
 const ROOT = path.resolve(__dirname, '..');
 const MODULES = [
-  { dir:'nuage',   repo:'quentindelisle/Badminton', sw:'sw.js' },
+  { dir:'nuage',   repo:null, sw:'sw.js' },              // source ici même (documentation : docs/nuage-de-points.md)
   { dir:'badsitu', repo:'quentindelisle/badsitu',   sw:'service-worker.js' },
   { dir:'elobad',  repo:'quentindelisle/elobad',    sw:'sw.js' },
 ];
@@ -25,7 +26,10 @@ const VFILE = path.join(ROOT, 'modules-versions.js');
 const VERS = (() => { try { return JSON.parse(fs.readFileSync(VFILE, 'utf8').replace(/^[^{]*/, '').replace(/;\s*$/, '')); } catch(e){ return {}; } })();
 for (const M of MODULES) {
   const dest = path.join(ROOT, M.dir);
-  if (!onlyPrepare) {
+  if (!M.repo) {                                       // module gardé dans ce dépôt : on lit seulement sa version
+    const act = (fs.readFileSync(path.join(dest, 'activite.js'), 'utf8').match(/version:\s*'([^']+)'/) || [])[1] || null;
+    VERS[M.dir] = { version:act, commit:'BadmintonQD', date:(VERS[M.dir] || {}).version === act ? VERS[M.dir].date : new Date().toISOString().slice(0, 10) };
+  } else if (!onlyPrepare) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mod-'));
     cp.execFileSync('git', ['clone', '-q', '--depth', '1', `https://github.com/${M.repo}.git`, tmp], { stdio:'inherit' });
     const git = a => cp.execFileSync('git', ['-C', tmp].concat(a)).toString().trim();
@@ -45,7 +49,7 @@ for (const M of MODULES) {
 fs.writeFileSync(VFILE, 'window.MODULES_VERSIONS = ' + JSON.stringify(VERS, null, 2) + ';\n');
 
 /* liste des fichiers à garder hors ligne + version du cache = empreinte du contenu */
-const EXCL = /^(\.|outils\/|deploiement\/|publier\.cmd$|README\.md$|sw-commun\.js$)/;
+const EXCL = /^(\.|outils\/|deploiement\/|docs\/|publier\.cmd$|README\.md$|sw-commun\.js$)/;
 const files = [], hash = crypto.createHash('sha1');
 (function walk(d){ for (const f of fs.readdirSync(path.join(ROOT, d)).sort()) { const r = d ? d + '/' + f : f, abs = path.join(ROOT, r);
   if (EXCL.test(r) || f.startsWith('.')) continue; if (fs.statSync(abs).isDirectory()) walk(r); else { files.push(r); hash.update(r).update(fs.readFileSync(abs)); } } })('');

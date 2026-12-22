@@ -5,7 +5,7 @@ Un seul site qui regroupe les 3 modules et la **fiche** de chaque élève :
 
 | Dossier | Module | Dépôt d'origine |
 |---|---|---|
-| `nuage/` | Nuage de points (diagnostic de l'espace de jeu) | quentindelisle/Badminton |
+| `nuage/` | Nuage de points (diagnostic de l'espace de jeu) | **ici même** (l'ancien dépôt quentindelisle/Badminton est arrêté ; sa notice : `docs/nuage-de-points.md`) |
 | `badsitu/` | BadSitu (écrire une situation de travail) | quentindelisle/badsitu |
 | `elobad/` | Elobad (tournoi Elo du cycle) | quentindelisle/elobad |
 
@@ -51,6 +51,7 @@ Réglages (panel des besoins, niveaux de pertinence, couleurs) : `activite.js`. 
 
 Les modules restent développés dans leurs propres dépôts. Pour récupérer leur dernière version :
 GitHub → Actions → **Mettre à jour les modules** → Run workflow (et automatiquement chaque lundi).
+Cela concerne BadSitu et Elobad. Le **nuage de points** n'a plus de dépôt à lui : on modifie directement `nuage/` ici (augmenter `version` dans `nuage/activite.js`), puis on lance `node outils/synchro-modules.js --sans-telechargement` pour régénérer le service worker commun.
 À la main : `node outils/synchro-modules.js`. Le script ajoute le bouton ⌂ et branche chaque module sur le service worker commun (`sw-commun.js`, généré) : une seule visite en ligne suffit pour que tout marche hors connexion.
 
 ## Mise en ligne : GitHub → La Forge (groupe N'EPS)

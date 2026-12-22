@@ -1,7 +1,7 @@
 /* =====================================================================
    Badminton · réglages de l'appli (identité, besoins, pertinence)
    Un seul site qui regroupe les 3 modules du cycle CA4 :
-     nuage/   Nuage de points (copie du dépôt quentindelisle/Badminton)
+     nuage/   Nuage de points (gardé et modifié ici même : l'ancien dépôt quentindelisle/Badminton est arrêté)
      badsitu/ BadSitu (copie du dépôt quentindelisle/badsitu)
      elobad/  Elobad (copie du dépôt quentindelisle/elobad)
    et le carnet de l'élève qui les relie (parcours en 6 étapes).
